@@ -1,0 +1,18 @@
+# Dependencies (re-created by `npm install`)
+node_modules/
+
+# Secrets / local settings (commit .env.example instead)
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS junk
+.DS_Store

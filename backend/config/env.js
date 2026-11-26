@@ -1,0 +1,28 @@
+// config/env.js
+// Reads settings from the .env file ONCE, checks them, and exports a frozen
+// object. Every other file imports `env` from here instead of touching
+// process.env directly, so all configuration lives in one place.
+import dotenv from 'dotenv';
+
+// quiet: true stops dotenv from printing its own banner on every start.
+dotenv.config({ quiet: true });
+
+// Variables the app cannot run without. Empty for now; in later steps we
+// will add things like 'MONGODB_URI' and 'JWT_SECRET' (GraphQL.md §17.5).
+const REQUIRED = [];
+
+const missing = REQUIRED.filter((key) => !process.env[key]);
+if (missing.length > 0) {
+  // Fail fast at startup with a clear message, instead of crashing later
+  // inside some resolver with a confusing "undefined" error.
+  throw new Error(
+    `Missing required environment variable(s): ${missing.join(', ')}. ` +
+      'Copy backend/.env.example to backend/.env and fill them in.'
+  );
+}
+
+export const env = Object.freeze({
+  PORT: Number(process.env.PORT) || 4000,
+  NODE_ENV: process.env.NODE_ENV || 'development',
+  CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173',
+});
