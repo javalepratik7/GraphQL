@@ -7,9 +7,8 @@ import dotenv from 'dotenv';
 // quiet: true stops dotenv from printing its own banner on every start.
 dotenv.config({ quiet: true });
 
-// Variables the app cannot run without. Empty for now; in later steps we
-// will add things like 'MONGODB_URI' and 'JWT_SECRET' (GraphQL.md §17.5).
-const REQUIRED = [];
+// Variables the app cannot run without (GraphQL.md §17.5).
+const REQUIRED = ['DATABASE_URL'];
 
 const missing = REQUIRED.filter((key) => !process.env[key]);
 if (missing.length > 0) {
@@ -29,4 +28,8 @@ export const env = Object.freeze({
   LOG_RESOLVERS: ['true', 'all'].includes(process.env.LOG_RESOLVERS)
     ? process.env.LOG_RESOLVERS
     : 'false',
+  // mysql://user:password@host:port/database
+  DATABASE_URL: process.env.DATABASE_URL,
+  // Print every SQL statement Drizzle sends (see config/db.js).
+  DB_LOG: process.env.DB_LOG === 'true',
 });

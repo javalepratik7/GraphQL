@@ -2,16 +2,17 @@
 
 A mini blog (users, posts, comments, likes) built step by step to learn GraphQL hands-on.
 
-- **Backend:** Node.js + Express 5 + Apollo Server 5 (GraphQL API)
+- **Backend:** Node.js + Express 5 + Apollo Server 5 (GraphQL API), MySQL 8 via Drizzle ORM
 - **Frontend:** React + Vite (Apollo Client arrives in step 7)
-- **Theory:** section numbers like §7.2 refer to `~/Desktop/Code/functionality/GraphQL.md`
+- **Theory:** section numbers like §7.2 refer to `~/Desktop/Code/functionality/GraphQL.md`;
+  Drizzle sections refer to `~/Desktop/Code/functionality/Drizzle.md`
 - **Step notes:** one file per step in [notes/](notes/)
 
 ## Progress
 
 - [x] **Step 1:** Skeleton, health check, `hello` query ([notes/step01.md](notes/step01.md))
 - [x] **Step 2:** Blog schema (types, enums, interface, union, DateTime scalar) + resolvers over in-memory data ([notes/step02.md](notes/step02.md))
-- [ ] Step 3
+- [x] **Step 3:** MySQL + Drizzle ORM, migrations, resolver → service → model layers, seed script ([notes/step03.md](notes/step03.md))
 - [ ] Step 4
 - [ ] Step 5
 - [ ] Step 6
@@ -20,15 +21,41 @@ A mini blog (users, posts, comments, likes) built step by step to learn GraphQL 
 - [ ] Step 9
 - [ ] Step 10
 
+## MySQL setup (once)
+
+Inkwell uses the local MySQL 8 server (system service, not Docker) with its **own** user,
+never root. Run this as an admin (`sudo mysql` or `mysql -u root -p`), choosing a password
+that satisfies your server's `validate_password` policy (upper + lower case, a digit and a
+symbol). Letters, digits, `_` and `-` keep it URL-safe:
+
+```sql
+CREATE DATABASE IF NOT EXISTS inkwell      CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE DATABASE IF NOT EXISTS inkwell_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'inkwell'@'localhost' IDENTIFIED BY '<your password>';
+GRANT ALL PRIVILEGES ON inkwell.*      TO 'inkwell'@'localhost';
+GRANT ALL PRIVILEGES ON inkwell_test.* TO 'inkwell'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Then in `backend/.env`:
+
+```env
+DATABASE_URL=mysql://inkwell:<your password>@127.0.0.1:3306/inkwell
+```
+
+URL-encode `@ : / # ?` in the password (`@` → `%40`).
+
 ## How to run
 
-You need Node.js 20+. Use two terminals.
+You need Node.js 20+ and MySQL 8. Use two terminals.
 
 ```bash
 # Terminal 1: backend (http://localhost:4000)
 cd backend
-cp .env.example .env      # first time only
+cp .env.example .env      # first time only, then set DATABASE_URL
 npm install               # first time only
+npm run db:migrate        # create/update the tables (safe to run again)
+npm run db:seed           # wipe + insert dev test data
 npm run dev               # nodemon restarts on file changes
 ```
 
@@ -42,28 +69,48 @@ npm run dev
 You should see in terminal 1:
 
 ```
+🐬 MySQL connected (Drizzle): 127.0.0.1:3306/inkwell
 🚀 GraphQL ready at http://localhost:4000/graphql
 ❤️  Health at http://localhost:4000/health
 ```
 
-Set `LOG_RESOLVERS=true` (or `all`) in `backend/.env` to print every resolver as it runs.
-`.env` changes need a restart: type `rs` + Enter in the nodemon terminal.
-
-Then open http://localhost:5173 and you should see **"Backend status: ok"**.
+Then open http://localhost:5173 and you should see **"Backend status: ok"** and **"Database: up"**.
 Open http://localhost:4000/graphql in the browser for Apollo Sandbox.
+
+### Database commands (in `backend/`)
+
+| Command | What it does |
+|---|---|
+| `npm run db:generate` | After editing `models/*.js`: write a new SQL migration into `drizzle/` (review it, commit it) |
+| `npm run db:generate -- --custom --name=x` | Empty migration for hand-written SQL (e.g. the FULLTEXT index) |
+| `npm run db:migrate` | Apply pending migrations (`scripts/migrate.js`) |
+| `npm run db:seed` | Wipe all tables and insert 4 users, 30 posts, 80 comments, 100 likes |
+| `npm run db:studio` | Browse the data in Drizzle Studio (https://local.drizzle.studio) |
+
+### Dev test accounts (DEV-ONLY data from `npm run db:seed`)
+
+All passwords are **`password123`**. Never use these anywhere real.
+
+| Public id | Name | Email | Role |
+|---|---|---|---|
+| `u1` | Asha Mehta | asha@inkwell.dev | ADMIN |
+| `u2` | Rohan Iyer | rohan@inkwell.dev | AUTHOR |
+| `u3` | Meera Shah | meera@inkwell.dev | READER |
+| `u4` | Kavya Nair | kavya@inkwell.dev | AUTHOR |
+
+### Debug switches (`backend/.env`, restart with `rs`)
+
+- `LOG_RESOLVERS=true` (or `all`): print every resolver as it runs.
+- `DB_LOG=true`: print every SQL statement Drizzle sends.
 
 ### Quick checks
 
 ```bash
-curl http://localhost:4000/health
+curl http://localhost:4000/health          # {"status":"ok","db":"up",...}
 
 curl -X POST http://localhost:4000/graphql \
   -H "Content-Type: application/json" \
-  -d '{"query":"{ hello }"}'
-
-curl -X POST http://localhost:4000/graphql \
-  -H "Content-Type: application/json" \
-  -d '{"query":"query($n: String){ hello(name: $n) }","variables":{"n":"Pratik"}}'
+  -d '{"query":"{ posts(status: PUBLISHED) { id title author { name } } }"}'
 ```
 
 Step 2 operations (nested queries, variables, aliases, fragments, directives, unions...)
@@ -87,23 +134,26 @@ GraphQL/
 ├── .gitignore
 ├── notes/                    my learning notes, one per step (step01.md, ...)
 ├── backend/
-│   ├── server.js             entry point: Express + Apollo Server, /health, /graphql, shutdown
+│   ├── server.js             entry point: DB ping, Express + Apollo Server, /health, /graphql, shutdown
 │   ├── .env / .env.example   local settings (.env is git-ignored) / committed template
-│   ├── docs/                 saved operations to paste into Sandbox (operations-step02.graphql)
-│   ├── config/               configuration: env.js loads and checks .env
+│   ├── drizzle.config.js     drizzle-kit CLI config (generate / migrate / studio)
+│   ├── drizzle/              generated + custom SQL migrations and meta/ snapshots (committed)
+│   ├── docs/                 saved operations to paste into Sandbox
+│   ├── config/               env.js (checks .env), db.js (mysql2 pool + Drizzle + logger)
 │   ├── graphql/
 │   │   ├── typeDefs/         the schema (SDL), one file per feature: base, user, post, comment, search
-│   │   ├── resolvers/        one resolver map per feature, merged in index.js
+│   │   ├── resolvers/        thin resolvers per feature: ids in/out + one service call
 │   │   ├── scalars/          custom scalars (DateTime)
-│   │   ├── dataloaders/      batching/caching to fix N+1 queries (step: DataLoader)
+│   │   ├── dataloaders/      batching/caching to fix N+1 queries (step 5)
 │   │   └── directives/       custom schema directives like @auth
-│   ├── models/               database models; step 2: memoryData.js (fake in-memory data, removed in step 3)
-│   ├── services/             business logic; resolvers stay thin and call these
+│   ├── models/               Drizzle tables (users, posts + post_tags, comments, likes), relations, schema.js
+│   ├── services/             queries + business rules; the `services` object goes into the context
+│   ├── scripts/              migrate.js, seed.js
 │   ├── middleware/           Express middleware (auth token parsing, rate limits, ...)
-│   └── utils/                shared helpers: resolverLogger.js, resolveTypeName.js, ...
+│   └── utils/                ids.js (public ids), dbLogger.js, resolverLogger.js, resolveTypeName.js
 └── frontend/                 React app scaffolded with Vite
     └── src/
-        ├── App.jsx           step 1: a status page that calls the backend's /health
+        ├── App.jsx           a status page that calls the backend's /health
         ├── components/       reusable UI pieces (PostCard, CommentList, ...)
         ├── context/          React context providers (auth/current user)
         ├── graphql/          query/mutation documents (gql`...`)

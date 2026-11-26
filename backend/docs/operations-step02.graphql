@@ -1,4 +1,5 @@
-# Step 2 operations. Paste this whole file into Apollo Sandbox
+# Step 2 operations. Still valid in step 3: ids like u2, p1, c4 exist after
+# `npm run db:seed`. Paste this whole file into Apollo Sandbox
 # (http://localhost:4000/graphql): Sandbox lists each named operation and
 # the ▶ button lets you pick which one to run. Fragments at the bottom are shared.
 # Variables for each operation are given in the comment above it; put them in
@@ -110,7 +111,7 @@ query Search {
 
 # 7. Interface: Node has `id`, so you can select it WITHOUT a fragment
 #    (unlike a union). Type-specific fields still need inline fragments.
-#    Variables: { "id": "c4" }  (try "u1", "p2", or "nope")
+#    Variables: { "id": "c4" }  (try "u1", "p2", "p99999" → null, or "nope" → BAD_USER_INPUT)
 query AnyNode($id: ID!) {
   node(id: $id) {
     id
@@ -148,8 +149,9 @@ query DatesInAndOut($after: DateTime!) {
   }
 }
 
-# 10. Null propagation demo (§4.5). Only shows an error while comment c1 points
-#     at a missing user (see notes/step02.md); with the normal data it just works.
+# 10. Null propagation demo (§4.5). In step 2 we broke it on purpose by pointing a
+#     comment at a missing user (see notes/step02.md). Since step 3 the MySQL foreign
+#     key comments.author_id → users.id refuses such a row, so this just works now.
 query NullPropagation {
   post(id: "p1") {
     title

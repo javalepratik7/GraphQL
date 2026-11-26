@@ -1,11 +1,11 @@
 // graphql/resolvers/commentResolvers.js
-import { users, posts } from '../../models/memoryData.js';
+import { toGid, ID_PREFIX } from '../../utils/ids.js';
 
 export const commentResolvers = {
   Comment: {
-    // id → object lookups. Each runs once PER COMMENT: 10 comments = 10 lookups.
-    // That's the N+1 pattern DataLoader fixes in a later step (§9).
-    author: (comment) => users.find((u) => u.id === comment.authorId),
-    post: (comment) => posts.find((p) => p.id === comment.postId),
+    id: (comment) => toGid(ID_PREFIX.Comment, comment.id),
+    // TODO step 5: N+1 (one query per comment)
+    author: (comment, _args, { services }) => services.users.findById(comment.authorId),
+    post: (comment, _args, { services }) => services.posts.findById(comment.postId),
   },
 };

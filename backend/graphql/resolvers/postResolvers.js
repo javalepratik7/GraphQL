@@ -1,48 +1,36 @@
 // graphql/resolvers/postResolvers.js
 import { GraphQLError } from 'graphql';
-import { users, posts, comments, likes } from '../../models/memoryData.js';
+import { toGid, fromGid, ID_PREFIX } from '../../utils/ids.js';
 
 export const postResolvers = {
   Query: {
-    // Every argument is optional. When a client leaves one out, it is simply
-    // missing from `args`, so each filter only applies if it was given.
-    // `createdAfter` is already a Date here: the DateTime scalar parsed it.
-    posts: (_parent, { status, tag, createdAfter }) =>
-      posts
-        .filter((p) => !status || p.status === status)
-        .filter((p) => !tag || p.tags.includes(tag.toLowerCase()))
-        .filter((p) => !createdAfter || p.createdAt > createdAfter)
-        .sort((a, b) => b.createdAt - a.createdAt),
-
-    post: (_parent, { id }) => posts.find((p) => p.id === id) ?? null,
+    // { status, tag, createdAfter } go straight to the service; missing ones are undefined.
+    posts: (_parent, args, { services }) => services.posts.list(args),
+    post: (_parent, { id }, { services }) => services.posts.findById(fromGid(id, ID_PREFIX.Post)),
   },
 
   Post: {
-    // NOTE: there is deliberately NO `title` resolver (and none for id, body,
-    // tags, status, createdAt, updatedAt). GraphQL's default resolver returns
-    // post.title for us (§7.3). Set LOG_RESOLVERS=all to watch it run.
+    id: (post) => toGid(ID_PREFIX.Post, post.id),
 
-    // Field WITH an argument: args here are the field's own args, { length: 120 }.
+    // Still deliberately NO `title` resolver: the row has `title`, so the default
+    // resolver returns it (§7.3). Same for body, status, createdAt, updatedAt.
+
+    // Pure computation on the parent: no database involved.
     excerpt: (post, { length }) => {
       if (length < 1) {
         throw new GraphQLError('excerpt(length:) must be at least 1', {
           extensions: { code: 'BAD_USER_INPUT' },
         });
       }
-      if (post.body.length <= length) return post.body;
-      return post.body.slice(0, length).trimEnd() + '…';
+      return post.body.length <= length ? post.body : post.body.slice(0, length).trimEnd() + '…';
     },
 
-    // The data stores `authorId`; the schema promises an `author` object.
-    // If no user matches, this returns undefined → null for a non-null field
-    // → null propagation (see notes/step02.md).
-    author: (post) => users.find((u) => u.id === post.authorId),
-
-    comments: (post) =>
-      comments.filter((c) => c.postId === post.id).sort((a, b) => a.createdAt - b.createdAt),
-
-    commentCount: (post) => comments.filter((c) => c.postId === post.id).length,
-
-    likeCount: (post) => likes.filter((l) => l.postId === post.id).length,
+    // TODO step 5: N+1. Each of these runs one SQL query PER POST in a list:
+    // 30 posts × author = 30 "select … from users where id = ?".
+    author: (post, _args, { services }) => services.users.findById(post.authorId),
+    tags: (post, _args, { services }) => services.posts.tagsForPost(post.id),
+    comments: (post, _args, { services }) => services.comments.listByPost(post.id),
+    commentCount: (post, _args, { services }) => services.comments.countByPost(post.id),
+    likeCount: (post, _args, { services }) => services.likes.countByPost(post.id),
   },
 };

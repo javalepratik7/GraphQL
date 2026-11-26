@@ -21,7 +21,8 @@ function App() {
 
     fetch(HEALTH_URL, { signal: controller.signal })
       .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        // 503 = backend alive but database down: the body still says why.
+        if (!res.ok && res.status !== 503) throw new Error(`HTTP ${res.status}`)
         return res.json()
       })
       .then(setHealth)
@@ -51,7 +52,10 @@ function App() {
         {!error && !health && <p className="status">Backend status: checking…</p>}
         {health && (
           <>
-            <p className="status status--ok">Backend status: {health.status}</p>
+            <p className={`status ${health.status === 'ok' ? 'status--ok' : 'status--down'}`}>
+              Backend status: {health.status}
+            </p>
+            <p className="meta">Database: {health.db ?? 'n/a'}</p>
             <p className="meta">
               Uptime {health.uptime.toFixed(1)}s · checked at{' '}
               {new Date(health.timestamp).toLocaleTimeString()}

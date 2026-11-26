@@ -8,8 +8,10 @@ export const searchTypeDefs = `#graphql
 
   extend type Query {
     """
-    Case-insensitive search across user names and bios, post titles, bodies and tags,
-    and comment bodies. The term must have at least 2 characters.
+    Case-insensitive search across user names and bios, comment bodies (substring
+    match), and post titles and bodies (full-text: whole words of 3+ letters, prefix
+    match, best matches first). The term must have at least 2 characters.
+    At most 20 results per type.
     """
     search(term: String!): [SearchResult!]!
   }

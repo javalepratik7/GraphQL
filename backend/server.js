@@ -15,6 +15,20 @@ import { env } from './config/env.js';
 import { typeDefs } from './graphql/typeDefs/index.js';
 import { resolvers } from './graphql/resolvers/index.js';
 import { addResolverLogging, operationLoggerPlugin } from './utils/resolverLogger.js';
+import { pingDB, closeDB, describeDB, explainDbError } from './config/db.js';
+import { services } from './services/index.js';
+
+// ---- Database first ----------------------------------------------------------
+// Check MySQL BEFORE accepting requests. If the password is wrong or MySQL is down,
+// exit now with one readable line instead of failing later inside every resolver.
+try {
+  await pingDB();
+  console.log(`🐬 MySQL connected (Drizzle): ${describeDB()}`);
+} catch (err) {
+  console.error(`✘ Cannot start: ${explainDbError(err)}`);
+  await closeDB().catch(() => {});
+  process.exit(1);
+}
 
 const app = express();
 
@@ -56,9 +70,15 @@ await server.start();
 // cors() is here too because the React app (a different origin) calls it.
 const corsMiddleware = cors({ origin: env.CORS_ORIGIN });
 
-app.get('/health', corsMiddleware, (_req, res) => {
-  res.json({
-    status: 'ok',
+app.get('/health', corsMiddleware, async (_req, res) => {
+  const db = await pingDB().then(
+    () => 'up',
+    () => 'down'
+  );
+  // 503 tells a load balancer "don't send traffic here" while the DB is down.
+  res.status(db === 'up' ? 200 : 503).json({
+    status: db === 'up' ? 'ok' : 'degraded',
+    db,
     uptime: process.uptime(), // seconds since the process started
     timestamp: new Date().toISOString(),
   });
@@ -75,6 +95,8 @@ app.use(
     // argument every resolver in this request receives.
     context: async () => ({
       requestId: randomUUID(),
+      // Resolvers reach the data only through here: context.services.posts.list(...)
+      services,
     }),
   })
 );
@@ -101,7 +123,8 @@ async function shutdown(signal) {
   shuttingDown = true;
   console.log(`\n${signal} received, shutting down gracefully...`);
   try {
-    await server.stop();
+    await server.stop(); // finish in-flight requests first (they may still need the DB)...
+    await closeDB(); //      ...then close the MySQL pool
     console.log('Server stopped. Bye 👋');
     process.exit(0);
   } catch (err) {
