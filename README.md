@@ -10,7 +10,7 @@ A mini blog (users, posts, comments, likes) built step by step to learn GraphQL 
 ## Progress
 
 - [x] **Step 1:** Skeleton, health check, `hello` query ([notes/step01.md](notes/step01.md))
-- [ ] Step 2
+- [x] **Step 2:** Blog schema (types, enums, interface, union, DateTime scalar) + resolvers over in-memory data ([notes/step02.md](notes/step02.md))
 - [ ] Step 3
 - [ ] Step 4
 - [ ] Step 5
@@ -46,6 +46,9 @@ You should see in terminal 1:
 ❤️  Health at http://localhost:4000/health
 ```
 
+Set `LOG_RESOLVERS=true` (or `all`) in `backend/.env` to print every resolver as it runs.
+`.env` changes need a restart: type `rs` + Enter in the nodemon terminal.
+
 Then open http://localhost:5173 and you should see **"Backend status: ok"**.
 Open http://localhost:4000/graphql in the browser for Apollo Sandbox.
 
@@ -62,6 +65,9 @@ curl -X POST http://localhost:4000/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"query($n: String){ hello(name: $n) }","variables":{"n":"Pratik"}}'
 ```
+
+Step 2 operations (nested queries, variables, aliases, fragments, directives, unions...)
+are in [backend/docs/operations-step02.graphql](backend/docs/operations-step02.graphql): paste the file into Sandbox.
 
 ### Ports already in use?
 
@@ -83,16 +89,18 @@ GraphQL/
 ├── backend/
 │   ├── server.js             entry point: Express + Apollo Server, /health, /graphql, shutdown
 │   ├── .env / .env.example   local settings (.env is git-ignored) / committed template
+│   ├── docs/                 saved operations to paste into Sandbox (operations-step02.graphql)
 │   ├── config/               configuration: env.js loads and checks .env
 │   ├── graphql/
-│   │   ├── typeDefs/         the schema (SDL): what clients can ask for
-│   │   ├── resolvers/        functions that produce each field's value
+│   │   ├── typeDefs/         the schema (SDL), one file per feature: base, user, post, comment, search
+│   │   ├── resolvers/        one resolver map per feature, merged in index.js
+│   │   ├── scalars/          custom scalars (DateTime)
 │   │   ├── dataloaders/      batching/caching to fix N+1 queries (step: DataLoader)
 │   │   └── directives/       custom schema directives like @auth
-│   ├── models/               database models (MongoDB/Mongoose schemas)
+│   ├── models/               database models; step 2: memoryData.js (fake in-memory data, removed in step 3)
 │   ├── services/             business logic; resolvers stay thin and call these
 │   ├── middleware/           Express middleware (auth token parsing, rate limits, ...)
-│   └── utils/                small shared helpers (errors, pagination cursors, ...)
+│   └── utils/                shared helpers: resolverLogger.js, resolveTypeName.js, ...
 └── frontend/                 React app scaffolded with Vite
     └── src/
         ├── App.jsx           step 1: a status page that calls the backend's /health

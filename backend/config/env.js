@@ -25,4 +25,8 @@ export const env = Object.freeze({
   PORT: Number(process.env.PORT) || 4000,
   NODE_ENV: process.env.NODE_ENV || 'development',
   CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  // 'false' (default) | 'true' (our resolvers) | 'all' (also default resolvers)
+  LOG_RESOLVERS: ['true', 'all'].includes(process.env.LOG_RESOLVERS)
+    ? process.env.LOG_RESOLVERS
+    : 'false',
 });

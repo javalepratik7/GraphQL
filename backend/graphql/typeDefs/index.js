@@ -1,14 +1,17 @@
 // graphql/typeDefs/index.js
-// The schema: the "menu" of everything a client is allowed to ask for.
-// Written in SDL (Schema Definition Language), GraphQL.md §4.
-// The #graphql comment is only a hint so editors syntax-highlight the string.
+// Collects every feature's SDL. makeExecutableSchema accepts an array and merges
+// the pieces, including all the `extend type Query` blocks, into one schema.
+// base must come first: it defines `type Query`, which the others extend.
+import { baseTypeDefs } from './base.js';
+import { userTypeDefs } from './user.js';
+import { postTypeDefs } from './post.js';
+import { commentTypeDefs } from './comment.js';
+import { searchTypeDefs } from './search.js';
 
-export const typeDefs = `#graphql
-  type Query {
-    "Says hello. If you don't pass a name, the default \\"world\\" is used."
-    hello(name: String = "world"): String!
-
-    "The server's current time as an ISO-8601 string."
-    serverTime: String!
-  }
-`;
+export const typeDefs = [
+  baseTypeDefs,
+  userTypeDefs,
+  postTypeDefs,
+  commentTypeDefs,
+  searchTypeDefs,
+];

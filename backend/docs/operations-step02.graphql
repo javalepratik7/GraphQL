@@ -1,0 +1,175 @@
+# Step 2 operations. Paste this whole file into Apollo Sandbox
+# (http://localhost:4000/graphql): Sandbox lists each named operation and
+# the ▶ button lets you pick which one to run. Fragments at the bottom are shared.
+# Variables for each operation are given in the comment above it; put them in
+# the "Variables" tab.
+
+# 1. Nested query and a cycle: posts → author → posts → ...
+#    Post.author returns a User, User.posts returns Posts, and so on. The SCHEMA
+#    has a cycle, but every QUERY is finite: it stops where you stop selecting.
+#    (Depth limits in §15.1 stop clients from abusing this.)
+query NestedCycle {
+  posts(status: PUBLISHED) {
+    title
+    author {
+      name
+      posts {
+        title
+        status
+      }
+    }
+  }
+}
+
+# 2. Variables + default values
+#    Variables: { "status": "PUBLISHED", "tag": "graphql" }
+#    Try also {} : $status falls back to its default (PUBLISHED) and $excerptLength to 60.
+#    $tag has no default and is nullable, so leaving it out means "no tag filter".
+query PostsByFilter(
+  $status: PostStatus = PUBLISHED
+  $tag: String
+  $excerptLength: Int = 60
+) {
+  posts(status: $status, tag: $tag) {
+    id
+    title
+    excerpt(length: $excerptLength)
+    tags
+  }
+}
+
+# 3. Aliases: the same field twice with different arguments.
+#    Without aliases both results would be called "posts" and clash.
+query PublishedAndDrafts {
+  published: posts(status: PUBLISHED) {
+    id
+    title
+  }
+  drafts: posts(status: DRAFT) {
+    id
+    title
+  }
+}
+
+# 4. A fragment (PostCard) reused in two places: top-level posts and a user's posts.
+#    Variables: { "userId": "u2" }
+query FeedAndAuthor($userId: ID!) {
+  latest: posts(status: PUBLISHED) {
+    ...PostCard
+  }
+  user(id: $userId) {
+    name
+    posts {
+      ...PostCard
+    }
+  }
+}
+
+# 5. @include and @skip: the client decides at request time which fields to send.
+#    Variables: { "withComments": true, "compact": false }
+#    Then try { "withComments": false, "compact": true } and watch the resolver log:
+#    Post.comments and Post.excerpt don't run at all.
+query PostDetails($withComments: Boolean!, $compact: Boolean!) {
+  post(id: "p1") {
+    title
+    excerpt @skip(if: $compact)
+    likeCount
+    comments @include(if: $withComments) {
+      body
+      author {
+        name
+      }
+    }
+  }
+}
+
+# 6. Union + inline fragments + __typename.
+#    A SearchResult has no shared fields, so you MUST say what you want per type.
+query Search {
+  search(term: "graphql") {
+    __typename
+    ... on User {
+      id
+      name
+      role
+    }
+    ... on Post {
+      id
+      title
+      status
+    }
+    ... on Comment {
+      id
+      body
+      post {
+        title
+      }
+    }
+  }
+}
+
+# 7. Interface: Node has `id`, so you can select it WITHOUT a fragment
+#    (unlike a union). Type-specific fields still need inline fragments.
+#    Variables: { "id": "c4" }  (try "u1", "p2", or "nope")
+query AnyNode($id: ID!) {
+  node(id: $id) {
+    id
+    __typename
+    ... on Comment {
+      body
+    }
+    ... on Post {
+      title
+    }
+  }
+}
+
+# 8. Deprecated field: still works, but Sandbox strikes it through and warns.
+query DeprecatedUsername {
+  users {
+    name
+    username
+  }
+}
+
+# 9. Custom scalar DateTime, both input paths:
+#    - inline literal "2026-10-10T00:00:00Z" → parseLiteral
+#    - variable $after                       → parseValue  (Variables: { "after": "2026-11-01T00:00:00Z" })
+#    - every createdAt in the response       → serialize   (Date object → ISO string)
+query DatesInAndOut($after: DateTime!) {
+  sinceOctTenth: posts(createdAfter: "2026-10-10T00:00:00Z") {
+    title
+    createdAt
+  }
+  sinceNovember: posts(createdAfter: $after) {
+    title
+    createdAt
+    updatedAt
+  }
+}
+
+# 10. Null propagation demo (§4.5). Only shows an error while comment c1 points
+#     at a missing user (see notes/step02.md); with the normal data it just works.
+query NullPropagation {
+  post(id: "p1") {
+    title
+    comments {
+      body
+      author {
+        name
+      }
+    }
+  }
+}
+
+fragment PostCard on Post {
+  id
+  title
+  excerpt(length: 50)
+  commentCount
+  likeCount
+  createdAt
+  author {
+    name
+  }
+}

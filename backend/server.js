@@ -9,10 +9,12 @@ import cors from 'cors';
 import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@as-integrations/express5';
 import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
+import { makeExecutableSchema } from '@graphql-tools/schema';
 
 import { env } from './config/env.js';
 import { typeDefs } from './graphql/typeDefs/index.js';
 import { resolvers } from './graphql/resolvers/index.js';
+import { addResolverLogging, operationLoggerPlugin } from './utils/resolverLogger.js';
 
 const app = express();
 
@@ -21,10 +23,23 @@ const app = express();
 //  2. in step 9 we can attach a WebSocket server for subscriptions (§13).
 const httpServer = http.createServer(app);
 
+// Build the schema ourselves (SDL + resolvers → one executable GraphQLSchema)
+// instead of letting Apollo do it. Later steps transform this schema object:
+// custom directives like @auth (step 6) and subscriptions over WebSocket (step 9).
+// It also merges our arrays of typeDefs and resolver maps.
+const schema = makeExecutableSchema({ typeDefs, resolvers });
+
+const logResolvers = env.LOG_RESOLVERS !== 'false';
+if (logResolvers) {
+  addResolverLogging(schema, { includeDefaults: env.LOG_RESOLVERS === 'all' });
+}
+
 const server = new ApolloServer({
-  typeDefs,
-  resolvers,
-  plugins: [ApolloServerPluginDrainHttpServer({ httpServer })],
+  schema,
+  plugins: [
+    ApolloServerPluginDrainHttpServer({ httpServer }),
+    ...(logResolvers ? [operationLoggerPlugin] : []),
+  ],
   // Apollo installs its own SIGINT/SIGTERM handlers by default; they would
   // race with (and cut short) our shutdown() below, so we turn them off.
   stopOnTerminationSignals: false,
