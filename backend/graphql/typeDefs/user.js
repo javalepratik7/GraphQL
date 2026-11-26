@@ -34,4 +34,41 @@ export const userTypeDefs = `#graphql
     "One user by id, or null if there is no such user."
     user(id: ID!): User
   }
+
+  # ---- "Errors as data" example (§11.5) -----------------------------------------
+  # The other mutations THROW on invalid input (errors[] + data: null). updateProfile
+  # instead RETURNS validation problems as a normal, typed result, so the client
+  # gets them in data and Sandbox documents every possible outcome.
+
+  "Profile fields to change. Send null for bio or avatarUrl to clear them."
+  input UpdateProfileInput {
+    name: String
+    bio: String
+    avatarUrl: String
+  }
+
+  "One problem with one input field."
+  type FieldError {
+    "Input field name, e.g. \\"name\\"."
+    field: String!
+    message: String!
+  }
+
+  "The input was rejected. Nothing was saved."
+  type ValidationError {
+    message: String!
+    fieldErrors: [FieldError!]!
+  }
+
+  "Either the updated User, or a ValidationError explaining what to fix."
+  union UpdateProfileResult = User | ValidationError
+
+  extend type Mutation {
+    """
+    Edit the current user's own profile. Invalid input comes back as a
+    ValidationError in data (not in errors). Not being logged in is still a
+    thrown UNAUTHENTICATED error: that's not something the form can fix.
+    """
+    updateProfile(input: UpdateProfileInput!): UpdateProfileResult!
+  }
 `;

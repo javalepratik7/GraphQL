@@ -17,6 +17,7 @@ import { resolvers } from './graphql/resolvers/index.js';
 import { addResolverLogging, operationLoggerPlugin } from './utils/resolverLogger.js';
 import { pingDB, closeDB, describeDB, explainDbError } from './config/db.js';
 import { services } from './services/index.js';
+import { devUser } from './middleware/devUser.js'; // TEMP until step 6
 
 // ---- Database first ----------------------------------------------------------
 // Check MySQL BEFORE accepting requests. If the password is wrong or MySQL is down,
@@ -85,18 +86,22 @@ app.get('/health', corsMiddleware, async (_req, res) => {
 });
 
 // ---- GraphQL ---------------------------------------------------------------
-// Middleware order matters: CORS first, then JSON body parsing, then Apollo.
+// Middleware order matters: CORS first, then JSON body parsing, then who-is-calling,
+// then Apollo.
 app.use(
   '/graphql',
   corsMiddleware, // = cors({ origin: env.CORS_ORIGIN })
   express.json(),
+  devUser, // ⚠️ TEMP until step 6: req.user from the x-dev-user-id header (replaced by JWT)
   expressMiddleware(server, {
     // Runs once PER REQUEST (§7.5). Whatever we return here is the `context`
     // argument every resolver in this request receives.
-    context: async () => ({
+    context: async ({ req }) => ({
       requestId: randomUUID(),
       // Resolvers reach the data only through here: context.services.posts.list(...)
       services,
+      // The acting user (row without passwordHash) or null. TEMP until step 6.
+      user: req.user,
     }),
   })
 );

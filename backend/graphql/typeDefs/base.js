@@ -1,6 +1,7 @@
 // graphql/typeDefs/base.js
 // Shared building blocks every feature file uses, plus the ROOT Query type.
-// Feature files add their own root fields with `extend type Query` (§4.11).
+// Feature files add their own root fields with `extend type Query` and
+// `extend type Mutation` (§4.11).
 
 export const baseTypeDefs = `#graphql
   """
@@ -42,5 +43,21 @@ export const baseTypeDefs = `#graphql
 
     "Fetch any object by its id, whatever its type. Returns null if nothing matches."
     node(id: ID!): Node
+  }
+
+  """
+  The entry point for every write. Fields are declared in the feature files with
+  \`extend type Mutation\`. Top-level mutation fields run one after another, in
+  order (§5.2), unlike query fields.
+
+  TEMP until step 6: send the header \`x-dev-user-id: u2\` to act as a user.
+  """
+  type Mutation
+
+  "Result of a delete mutation."
+  type DeletePayload {
+    "The id of the deleted object (it no longer exists; use it to evict it from a client cache)."
+    id: ID!
+    success: Boolean!
   }
 `;

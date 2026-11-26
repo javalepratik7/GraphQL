@@ -13,13 +13,18 @@ A mini blog (users, posts, comments, likes) built step by step to learn GraphQL 
 - [x] **Step 1:** Skeleton, health check, `hello` query ([notes/step01.md](notes/step01.md))
 - [x] **Step 2:** Blog schema (types, enums, interface, union, DateTime scalar) + resolvers over in-memory data ([notes/step02.md](notes/step02.md))
 - [x] **Step 3:** MySQL + Drizzle ORM, migrations, resolver → service → model layers, seed script ([notes/step03.md](notes/step03.md))
-- [ ] Step 4
+- [x] **Step 4:** Mutations, input types, zod validation, Drizzle transactions, error codes ([notes/step04.md](notes/step04.md))
 - [ ] Step 5
 - [ ] Step 6
 - [ ] Step 7
 - [ ] Step 8
 - [ ] Step 9
 - [ ] Step 10
+
+> ⚠️ **Temporary dev auth (until step 6).** Mutations identify the acting user from the
+> request header `x-dev-user-id: u2`. **Anyone can claim to be anyone**: this is only for
+> learning on localhost and is replaced by JWT login in step 6 (`backend/middleware/devUser.js`).
+> In Sandbox, add it in the **Headers** tab. With curl: `-H "x-dev-user-id: u2"`.
 
 ## MySQL setup (once)
 
@@ -86,6 +91,7 @@ Open http://localhost:4000/graphql in the browser for Apollo Sandbox.
 | `npm run db:migrate` | Apply pending migrations (`scripts/migrate.js`) |
 | `npm run db:seed` | Wipe all tables and insert 4 users, 30 posts, 80 comments, 100 likes |
 | `npm run db:studio` | Browse the data in Drizzle Studio (https://local.drizzle.studio) |
+| `npm run db:show-sql` | Print the SQL Drizzle generates for our writes (`.toSQL()`), without running it |
 
 ### Dev test accounts (DEV-ONLY data from `npm run db:seed`)
 
@@ -111,10 +117,16 @@ curl http://localhost:4000/health          # {"status":"ok","db":"up",...}
 curl -X POST http://localhost:4000/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"{ posts(status: PUBLISHED) { id title author { name } } }"}'
+
+# a mutation, acting as Rohan (u2). TEMP header until step 6
+curl -X POST http://localhost:4000/graphql \
+  -H "Content-Type: application/json" -H "x-dev-user-id: u2" \
+  -d '{"query":"mutation($i: CreatePostInput!){ createPost(input: $i){ id title status tags } }","variables":{"i":{"title":"Hello from curl","body":"First!","tags":["demo"]}}}'
 ```
 
-Step 2 operations (nested queries, variables, aliases, fragments, directives, unions...)
-are in [backend/docs/operations-step02.graphql](backend/docs/operations-step02.graphql): paste the file into Sandbox.
+Saved operations to paste into Sandbox:
+- [backend/docs/operations-step02.graphql](backend/docs/operations-step02.graphql): nested queries, variables, aliases, fragments, directives, unions
+- [backend/docs/operations-step04.graphql](backend/docs/operations-step04.graphql): mutations, validation errors, errors as data (needs the `x-dev-user-id` header)
 
 ### Ports already in use?
 
@@ -147,10 +159,10 @@ GraphQL/
 │   │   ├── dataloaders/      batching/caching to fix N+1 queries (step 5)
 │   │   └── directives/       custom schema directives like @auth
 │   ├── models/               Drizzle tables (users, posts + post_tags, comments, likes), relations, schema.js
-│   ├── services/             queries + business rules; the `services` object goes into the context
-│   ├── scripts/              migrate.js, seed.js
-│   ├── middleware/           Express middleware (auth token parsing, rate limits, ...)
-│   └── utils/                ids.js (public ids), dbLogger.js, resolverLogger.js, resolveTypeName.js
+│   ├── services/             queries, zod schemas, permissions, transactions; `services` goes into the context
+│   ├── scripts/              migrate.js, seed.js, show-sql.js
+│   ├── middleware/           Express middleware; devUser.js = TEMP x-dev-user-id header (until step 6)
+│   └── utils/                ids.js, errors.js, dbErrors.js, validate.js, errorsAsData.js, loggers, ...
 └── frontend/                 React app scaffolded with Vite
     └── src/
         ├── App.jsx           a status page that calls the backend's /health

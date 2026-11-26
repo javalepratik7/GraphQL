@@ -51,4 +51,45 @@ export const postTypeDefs = `#graphql
     "One post by id, or null if there is no such post."
     post(id: ID!): Post
   }
+
+  """
+  Fields for a new post. INPUT types are separate from output types: no id, no author,
+  no counts (the server decides those), and no fields with arguments.
+  Server-side rules: title 3–120 chars, body 1–10 000, at most 5 tags of a–z 0–9 -.
+  """
+  input CreatePostInput {
+    title: String!
+    body: String!
+    "Lower-cased and de-duplicated by the server."
+    tags: [String!] = []
+    status: PostStatus = DRAFT
+  }
+
+  """
+  Partial update: send only what changes. A missing field is left untouched;
+  sending tags replaces ALL tags (send [] to remove them).
+  """
+  input UpdatePostInput {
+    title: String
+    body: String
+    tags: [String!]
+    status: PostStatus
+  }
+
+  extend type Mutation {
+    "Create a post as the current user (AUTHOR or ADMIN)."
+    createPost(input: CreatePostInput!): Post!
+
+    "Change some fields of a post (its author or an ADMIN)."
+    updatePost(id: ID!, input: UpdatePostInput!): Post!
+
+    "Set status to PUBLISHED. Publishing an already published post is a no-op."
+    publishPost(id: ID!): Post!
+
+    "Delete a post. Its comments, likes and tags are deleted with it."
+    deletePost(id: ID!): DeletePayload!
+
+    "Like the post, or unlike it if the current user already liked it. Returns the post with the new likeCount."
+    toggleLike(postId: ID!): Post!
+  }
 `;

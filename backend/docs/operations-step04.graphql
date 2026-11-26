@@ -1,0 +1,177 @@
+# Step 4 operations: mutations. Paste this file into Apollo Sandbox
+# (http://localhost:4000/graphql) and pick an operation with ▶.
+#
+# ⚠️ TEMP until step 6: in Sandbox's "Headers" tab add
+#      x-dev-user-id: u2        (Rohan, AUTHOR)
+#    Other dev users: u1 Asha ADMIN, u3 Meera READER, u4 Kavya AUTHOR.
+#
+# Ids below assume a fresh `npm run db:seed`. createPost prints the new id: use it
+# (e.g. "p31") in the variables of the next operations.
+
+# 1. Create with a VARIABLE of an input type.
+#    Variables: { "input": { "title": "Learning mutations", "body": "Inputs, validation, transactions.", "tags": ["GraphQL", "mysql", "graphql"] } }
+#    tags come back as ["graphql", "mysql"]: lower-cased + de-duplicated; status defaults to DRAFT.
+#    We select fields BACK so the client cache gets the new object with its
+#    server-generated id, createdAt and normalized tags (§14.4).
+mutation CreatePost($input: CreatePostInput!) {
+  createPost(input: $input) {
+    id
+    title
+    status
+    tags
+    createdAt
+    author {
+      name
+    }
+  }
+}
+
+# 2. Partial update: only the title is sent; body, tags and status are untouched.
+#    Variables: { "id": "p31", "input": { "title": "Learning GraphQL mutations" } }
+mutation RenamePost($id: ID!, $input: UpdatePostInput!) {
+  updatePost(id: $id, input: $input) {
+    id
+    title
+    body
+    tags
+    status
+    updatedAt
+  }
+}
+
+# 3. Publish (idempotent: running it twice is fine).
+#    Variables: { "id": "p31" }
+mutation Publish($id: ID!) {
+  publishPost(id: $id) {
+    id
+    status
+  }
+}
+
+# 4. Like, then run it again to unlike.
+#    Variables: { "postId": "p31" }
+mutation ToggleLike($postId: ID!) {
+  toggleLike(postId: $postId) {
+    id
+    likeCount
+  }
+}
+
+# 5. Two mutations in ONE document. Top-level mutation fields run SERIALLY: b starts
+#    only after a has finished (watch the resolver + SQL log with LOG_RESOLVERS=true
+#    and DB_LOG=true). Here: like p31 and like p1 in order.
+mutation LikeTwo {
+  a: toggleLike(postId: "p31") {
+    id
+    likeCount
+  }
+  b: toggleLike(postId: "p1") {
+    id
+    likeCount
+  }
+}
+
+# 5b. For contrast: two top-level QUERY fields start together (both resolvers
+#     begin before either SQL query returns).
+query ReadTwo {
+  a: post(id: "p31") {
+    likeCount
+  }
+  b: post(id: "p1") {
+    likeCount
+  }
+}
+
+# 6. Comment, then delete the comment.
+#    Variables: { "input": { "postId": "p31", "body": "Nice summary!" } }
+mutation AddComment($input: AddCommentInput!) {
+  addComment(input: $input) {
+    id
+    body
+    author {
+      name
+    }
+    post {
+      id
+      commentCount
+    }
+  }
+}
+
+#    Variables: { "id": "<the id addComment returned>" }. Don't guess: a failed insert
+#    (e.g. CommentOnMissingPost below) also uses up an AUTO_INCREMENT value.
+mutation DeleteComment($id: ID!) {
+  deleteComment(id: $id) {
+    id
+    success
+  }
+}
+
+# 7. Validation failure (thrown style): 2-char title + 6 tags, one of them invalid.
+#    → errors[0].extensions = { code: BAD_USER_INPUT, fieldErrors: { title: [...], tags: [...] } }
+#    and data: null. Nothing was written.
+mutation InvalidPost {
+  createPost(
+    input: { title: "Hi", body: "x", tags: ["a", "b", "c", "d", "e", "f"] }
+  ) {
+    id
+  }
+}
+
+# 8. Wrong variable TYPES: rejected while coercing variables, before ANY resolver runs.
+#    Variables (try each):
+#      { "input": { "body": "no title" } }                 → title of required type String! was not provided
+#      { "input": { "title": "Hello", "body": "x", "tags": 5 } }  → String cannot represent a non string value
+#      { "input": { "title": "Hello", "body": "x", "tags": "x" } } → ACCEPTED: a single value is coerced to ["x"]
+mutation CreateWithVariables($input: CreatePostInput!) {
+  createPost(input: $input) {
+    id
+    tags
+  }
+}
+
+# 9. Not found.
+mutation UpdateMissing {
+  updatePost(id: "p99999", input: { title: "Ghost" }) {
+    id
+  }
+}
+
+#    addComment on a missing post: no SELECT first; MySQL's foreign key refuses the
+#    row (ER_NO_REFERENCED_ROW_2) → NOT_FOUND "Post not found".
+mutation CommentOnMissingPost {
+  addComment(input: { postId: "p99999", body: "Hello?" }) {
+    id
+  }
+}
+
+# 10. Errors as DATA: updateProfile returns User | ValidationError.
+#     Variables: { "input": { "name": "X", "avatarUrl": "javascript:alert(1)" } }  → ValidationError in data
+#     Variables: { "input": { "bio": "Learning GraphQL step by step." } }        → User
+#     Without the x-dev-user-id header → thrown UNAUTHENTICATED (in errors).
+mutation UpdateProfile($input: UpdateProfileInput!) {
+  updateProfile(input: $input) {
+    __typename
+    ... on User {
+      id
+      name
+      bio
+    }
+    ... on ValidationError {
+      message
+      fieldErrors {
+        field
+        message
+      }
+    }
+  }
+}
+
+# 11. Delete: the post's comments, likes and tags go with it (ON DELETE CASCADE).
+#     Variables: { "id": "p31" }
+mutation DeletePost($id: ID!) {
+  deletePost(id: $id) {
+    id
+    success
+  }
+}

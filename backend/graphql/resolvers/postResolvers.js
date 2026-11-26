@@ -9,6 +9,23 @@ export const postResolvers = {
     post: (_parent, { id }, { services }) => services.posts.findById(fromGid(id, ID_PREFIX.Post)),
   },
 
+  // Every mutation: decode public ids (fromGid), pass context.user (TEMP: from the
+  // x-dev-user-id header until step 6), call ONE service function. Permissions,
+  // validation and transactions all live in the service.
+  Mutation: {
+    createPost: (_p, { input }, { services, user }) => services.posts.create(user, input),
+    updatePost: (_p, { id, input }, { services, user }) =>
+      services.posts.update(user, fromGid(id, ID_PREFIX.Post), input),
+    publishPost: (_p, { id }, { services, user }) =>
+      services.posts.publish(user, fromGid(id, ID_PREFIX.Post)),
+    deletePost: async (_p, { id }, { services, user }) => {
+      const result = await services.posts.remove(user, fromGid(id, ID_PREFIX.Post));
+      return { ...result, id: toGid(ID_PREFIX.Post, result.id) };
+    },
+    toggleLike: (_p, { postId }, { services, user }) =>
+      services.likes.toggle(user, fromGid(postId, ID_PREFIX.Post, 'postId')),
+  },
+
   Post: {
     id: (post) => toGid(ID_PREFIX.Post, post.id),
 

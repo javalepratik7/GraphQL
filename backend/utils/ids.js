@@ -9,7 +9,7 @@
 // This is the idea behind Relay "global object ids" (usually base64("Post:12")).
 // Clients must treat ids as opaque strings: never parse them or do maths on them,
 // so the server is free to change the format later.
-import { GraphQLError } from 'graphql';
+import { badInput } from './errors.js';
 
 export const ID_PREFIX = Object.freeze({ User: 'u', Post: 'p', Comment: 'c' });
 
@@ -21,24 +21,25 @@ export function toGid(prefix, dbId) {
 }
 
 /** "p12" → { prefix: 'p', dbId: 12 }; throws BAD_USER_INPUT if malformed. */
-export function parseGid(gid) {
+export function parseGid(gid, field = 'id') {
   const match = GID_PATTERN.exec(gid);
   const dbId = match ? Number(match[2]) : NaN;
   if (!match || dbId > 4294967295 /* INT UNSIGNED max */) {
-    throw new GraphQLError(`Invalid id "${gid}"`, {
-      extensions: { code: 'BAD_USER_INPUT', argumentName: 'id' },
-    });
+    const message = `Invalid id "${gid}"`;
+    throw badInput(message, { [field]: [message] });
   }
   return { prefix: match[1], dbId };
 }
 
-/** fromGid("p12", 'p') → 12; throws BAD_USER_INPUT on a wrong prefix ("u12") or junk ("x9"). */
-export function fromGid(gid, expectedPrefix) {
-  const { prefix, dbId } = parseGid(gid);
+/**
+ * fromGid("p12", 'p') → 12; throws BAD_USER_INPUT on a wrong prefix ("u12") or junk ("x9").
+ * `field` names the argument in fieldErrors, e.g. fromGid(input.postId, 'p', 'postId').
+ */
+export function fromGid(gid, expectedPrefix, field = 'id') {
+  const { prefix, dbId } = parseGid(gid, field);
   if (prefix !== expectedPrefix) {
-    throw new GraphQLError(`Invalid id "${gid}": expected an id starting with "${expectedPrefix}"`, {
-      extensions: { code: 'BAD_USER_INPUT', argumentName: 'id' },
-    });
+    const message = `Invalid id "${gid}": expected an id starting with "${expectedPrefix}"`;
+    throw badInput(message, { [field]: [message] });
   }
   return dbId;
 }
