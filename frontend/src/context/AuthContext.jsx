@@ -18,12 +18,15 @@
 //                 feed kept showing the old user's ♥ flags.
 //   resetStore()  = clearStore() + refetch every ACTIVE query with the new token,
 //                 which reconnects them. One extra request per mounted query.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { GET_ME } from '../graphql/queries.js';
 import { LOGIN, SIGNUP } from '../graphql/mutations.js';
 import { getToken, removeToken, saveToken } from '../services/tokenStorage.js';
 import { AuthContext } from './authContext.js';
+import { setAppEventHandler } from '../services/appEvents.js';
+import { useToast } from '../hooks/useToast.js';
 
 export function AuthProvider({ children }) {
   const client = useApolloClient();
@@ -83,6 +86,30 @@ export function AuthProvider({ children }) {
     // so a profile showing my drafts loses them immediately.
     await client.resetStore();
   }, [client]);
+
+  // The ErrorLink saw UNAUTHENTICATED on a normal operation: our token stopped
+  // working (expired, signed with an old secret, user deleted). Log out and send
+  // the user to /login, remembering the page to come back to.
+  const navigate = useNavigate();
+  const toast = useToast();
+  const handlingExpiry = useRef(false);
+  useEffect(
+    () =>
+      setAppEventHandler('unauthenticated', () => {
+        if (handlingExpiry.current) return; // several operations may fail at once
+        handlingExpiry.current = true;
+        const from = { pathname: window.location.pathname, search: window.location.search };
+        // Defer: resetting the store while the failing operation is still being
+        // delivered would abort other in-flight queries with "store reset" errors.
+        setTimeout(async () => {
+          await logout().catch(() => {});
+          toast.show('Your session has expired. Please log in again.', 'error');
+          navigate('/login', { state: { from } });
+          handlingExpiry.current = false;
+        }, 0);
+      }),
+    [logout, navigate, toast]
+  );
 
   const value = useMemo(
     () => ({

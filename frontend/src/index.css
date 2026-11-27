@@ -468,3 +468,142 @@ input:focus {
     align-items: flex-start;
   }
 }
+
+/* ---- step 8: writing ------------------------------------------------------- */
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  resize: vertical;
+  width: 100%;
+}
+textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.form--wide {
+  max-width: none;
+  margin: 0;
+}
+.form .form__inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.post__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 14px;
+}
+.button--danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.like {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.like--button {
+  font: inherit;
+  font-size: 0.9rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0 8px;
+  cursor: pointer;
+  color: var(--muted);
+}
+.like--button:hover {
+  border-color: var(--border);
+}
+.like--button.liked {
+  color: var(--accent);
+}
+.link-button {
+  font: inherit;
+  font-size: 0.85rem;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.comment__main {
+  flex: 1;
+}
+.comment--pending {
+  opacity: 0.5;
+}
+.comment-form {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 18px;
+}
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  gap: 8px;
+  z-index: 20;
+  max-width: min(420px, calc(100vw - 32px));
+}
+.toast {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  padding: 10px 14px;
+}
+.toast--error {
+  border-left-color: var(--danger);
+}
+.toast button {
+  margin-left: auto;
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+}
+.dev-panel {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  z-index: 20;
+}
+.dev-panel--on {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+/* Labels are bold; what's typed into them and their hints are not. */
+.form input,
+.form textarea,
+.form label .muted {
+  font-weight: 400;
+}

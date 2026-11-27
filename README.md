@@ -17,7 +17,7 @@ A mini blog (users, posts, comments, likes) built step by step to learn GraphQL 
 - [x] **Step 5:** DataLoader for all relations, N+1 measured and fixed (GetFeed: 231 → 7 SQL queries) ([notes/step05.md](notes/step05.md))
 - [x] **Step 6:** JWT auth in context, `@auth` directive, ownership + field-level rules, draft visibility ([notes/step06.md](notes/step06.md))
 - [x] **Step 7:** React + Apollo Client 4, routing, auth context, feed/post/user/search pages ([notes/step07.md](notes/step07.md))
-- [ ] Step 8
+- [x] **Step 8:** UI mutations: automatic updates, refetchQueries, cache.modify, evict + gc, optimistic likes/comments, ErrorLink ([notes/step08.md](notes/step08.md))
 - [ ] Step 9
 - [ ] Step 10
 
@@ -105,7 +105,9 @@ You should see in terminal 1:
 ```
 
 Then open http://localhost:5173: the feed of published posts. Log in (top right) with a dev
-account below to see your drafts on your profile. For the cache, install the
+account below to see your drafts on your profile, write posts (New post), comment and like.
+In development a **"Simulate failure (dev)"** box (bottom left) makes every mutation fail after
+800 ms, to watch optimistic updates roll back. For the cache, install the
 **Apollo Client DevTools** browser extension (Chrome/Firefox) and open its "Apollo" tab in DevTools.
 Open http://localhost:4000/graphql in the browser for Apollo Sandbox.
 
@@ -200,14 +202,14 @@ GraphQL/
     ├── .env / .env.example   VITE_GRAPHQL_URL
     └── src/
         ├── main.jsx          ApolloProvider → AuthProvider → BrowserRouter
-        ├── App.jsx           the routes (/, /posts/:id, /users/:id, /search, /login, /signup, /posts/new)
+        ├── App.jsx           the routes (/, /posts/:id, /posts/:id/edit, /users/:id, /search, /login, /signup, /posts/new)
         ├── index.css         all styles (no UI library)
-        ├── components/       Layout, PostCard, CommentList, TagList, ProtectedRoute, Avatar, Spinner, ErrorMessage
+        ├── components/       Layout, PostCard, PostForm, CommentList/Form, LikeButton, Toast, DevPanel, ProtectedRoute, …
         ├── context/          AuthContext: user, token, login/logout (resets the Apollo cache)
         ├── graphql/          fragments.js, queries.js, mutations.js, subscriptions.js (step 9)
-        ├── hooks/            useAuth
+        ├── hooks/            useAuth, useToast, usePostMutations / useToggleLike, useCommentMutations (cache updates)
         ├── pages/            one component per route
-        └── services/         apolloClient.js (links + cache + type policies), tokenStorage, helpers
+        └── services/         apolloClient.js (ErrorLink → auth → HttpLink, cache, type policies), permissions, tokenStorage, …
 ```
 
 Empty folders contain a `.gitkeep` file so Git tracks them (Git does not store empty folders).

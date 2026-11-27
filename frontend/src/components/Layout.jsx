@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.js';
 import { RoleBadge } from './RoleBadge.jsx';
+import { DevPanel } from './DevPanel.jsx';
+import { canWritePosts } from '../services/permissions.js';
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -41,7 +43,7 @@ export function Layout() {
           <nav className="nav">
             {user ? (
               <>
-                {user.role !== 'READER' && <NavLink to="/posts/new">New post</NavLink>}
+                {canWritePosts(user) && <NavLink to="/posts/new">New post</NavLink>}
                 <Link to={`/users/${user.id}`} className="nav__user">
                   {user.name} <RoleBadge role={user.role} />
                 </Link>
@@ -63,6 +65,7 @@ export function Layout() {
       <main className="page">
         <Outlet />
       </main>
+      <DevPanel />
     </>
   );
 }

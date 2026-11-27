@@ -6,13 +6,26 @@
 //                                                                         │
 //   component re-renders ◄── InMemoryCache (normalized: Post:p1, User:u2…) ◄┘
 //
-// LINKS are middleware for every operation, run left to right. SetContextLink is
-// non-terminating: it only adds the Authorization header to the operation's context
-// and passes it on. HttpLink is the terminating link: it actually sends the POST
-// request. Step 9 will add a split here: subscriptions go to a WebSocket link.
-import { ApolloClient, ApolloLink, HttpLink, InMemoryCache } from '@apollo/client';
+// LINKS are middleware for every operation. The request travels left → right and
+// the result (or error) travels back right → left:
+//
+//   ErrorLink → SetContextLink → [dev: simulate failure] → HttpLink ──► server
+//      ▲ sees every result/error coming back from ALL links to its right
+//
+//   ErrorLink       first, so it observes errors from everything after it, including
+//                   network failures in HttpLink and the dev failure switch.
+//   SetContextLink  non-terminating: adds the Authorization header, passes it on.
+//   simulateFailure dev-only, just before HttpLink: fails mutations on demand.
+//   HttpLink        terminating: actually sends POST /graphql.
+// Step 9 will add a split before HttpLink: subscriptions go to a WebSocket link.
+import { ApolloClient, ApolloLink, CombinedGraphQLErrors, HttpLink, InMemoryCache } from '@apollo/client';
 import { SetContextLink } from '@apollo/client/link/context';
+import { ErrorLink } from '@apollo/client/link/error';
+import { getMainDefinition } from '@apollo/client/utilities';
+import { mergeMap, throwError, timer } from 'rxjs';
 import { getToken } from './tokenStorage.js';
+import { emitAppEvent } from './appEvents.js';
+import { isFailureSimulated } from './devFlags.js';
 
 const httpLink = new HttpLink({
   uri: import.meta.env.VITE_GRAPHQL_URL ?? 'http://localhost:4000/graphql',
@@ -24,6 +37,39 @@ const authLink = new SetContextLink((prevContext) => {
   const token = getToken();
   if (!token) return {}; // logged out: send no Authorization header at all
   return { headers: { ...prevContext.headers, authorization: `Bearer ${token}` } };
+});
+
+// Login/signup failures are UNAUTHENTICATED too ("Invalid email or password"), but
+// they must NOT trigger "your session expired": the form shows them.
+const AUTH_OPERATIONS = new Set(['Login', 'Signup']);
+
+const errorLink = new ErrorLink(({ error, operation }) => {
+  if (CombinedGraphQLErrors.is(error)) {
+    // The server answered, with errors[]. Only one kind is handled globally: the
+    // token stopped being valid (expired, user deleted). Everything else
+    // (BAD_USER_INPUT, FORBIDDEN, NOT_FOUND) is shown by the component that asked.
+    const expired = error.errors.some((e) => e.extensions?.code === 'UNAUTHENTICATED');
+    if (expired && !AUTH_OPERATIONS.has(operation.operationName)) {
+      emitAppEvent('unauthenticated', { operationName: operation.operationName });
+    }
+    return;
+  }
+  // No usable answer at all: server down, CORS, 5xx, or the dev failure switch.
+  emitAppEvent('networkError', error);
+  // Returning nothing passes the error on to useQuery/useMutation (and, for an
+  // optimistic mutation, triggers the rollback).
+});
+
+const isMutation = (operation) => getMainDefinition(operation.query).operation === 'mutation';
+
+// DEV ONLY: when the "Simulate failure" box is ticked, every mutation (except
+// login/signup) waits 800 ms, so you can SEE the optimistic UI, then fails like a
+// dropped connection. Nothing reaches the server.
+const simulateFailureLink = new ApolloLink((operation, forward) => {
+  if (!isFailureSimulated() || !isMutation(operation) || AUTH_OPERATIONS.has(operation.operationName)) {
+    return forward(operation);
+  }
+  return timer(800).pipe(mergeMap(() => throwError(() => new TypeError('Failed to fetch (simulated failure)'))));
 });
 
 export const cache = new InMemoryCache({
@@ -49,7 +95,7 @@ export const cache = new InMemoryCache({
 });
 
 export const client = new ApolloClient({
-  link: ApolloLink.from([authLink, httpLink]),
+  link: ApolloLink.from([errorLink, authLink, ...(import.meta.env.DEV ? [simulateFailureLink] : []), httpLink]),
   cache,
   // Lets the "Apollo Client DevTools" browser extension inspect this client
   // (cache, active queries). It is on by default in development; explicit here.

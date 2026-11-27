@@ -5,6 +5,7 @@
 import { Link } from 'react-router-dom';
 import { Avatar } from './Avatar.jsx';
 import { TagList } from './TagList.jsx';
+import { LikeButton } from './LikeButton.jsx';
 import { formatDate } from '../services/format.js';
 
 export function PostCard({ post }) {
@@ -25,9 +26,7 @@ export function PostCard({ post }) {
       <footer className="post-card__footer">
         <TagList tags={post.tags} />
         <span className="counts">
-          <span title={post.likedByMe ? 'You liked this' : 'Likes'} className={post.likedByMe ? 'liked' : ''}>
-            {post.likedByMe ? '♥' : '♡'} {post.likeCount}
-          </span>
+          <LikeButton post={post} />
           <span title="Comments">💬 {post.commentCount}</span>
         </span>
       </footer>

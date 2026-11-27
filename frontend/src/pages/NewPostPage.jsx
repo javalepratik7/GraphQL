@@ -1,16 +1,22 @@
 // src/pages/NewPostPage.jsx   /posts/new  (behind <ProtectedRoute roles={['AUTHOR','ADMIN']}>)
-// Placeholder: the form with useMutation(CREATE_POST) and cache updates is step 8.
-import { useAuth } from '../hooks/useAuth.js';
+// Cache technique: refetchQueries (see usePostMutations.js), the simplest one.
+import { useNavigate } from 'react-router-dom';
+import { PostForm } from '../components/PostForm.jsx';
+import { usePostMutations } from '../hooks/usePostMutations.js';
 
 export function NewPostPage() {
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { createPost } = usePostMutations();
+
+  const onSubmit = async (input) => {
+    const post = await createPost(input); // throws → PostForm shows fieldErrors
+    navigate(`/posts/${post.id}`);
+  };
+
   return (
-    <div className="card">
-      <h1>New post</h1>
-      <p>
-        Hi {user.name}, the editor arrives in step 8 (mutations from the UI). You can only see this page because
-        you're logged in as an {user.role}.
-      </p>
-    </div>
+    <section>
+      <h1 className="page-title">New post</h1>
+      <PostForm submitLabel="Create post" onSubmit={onSubmit} />
+    </section>
   );
 }

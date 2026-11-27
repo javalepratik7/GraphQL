@@ -9,6 +9,7 @@ import { SearchPage } from './pages/SearchPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { SignupPage } from './pages/SignupPage.jsx';
 import { NewPostPage } from './pages/NewPostPage.jsx';
+import { EditPostPage } from './pages/EditPostPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 
 export default function App() {
@@ -23,6 +24,14 @@ export default function App() {
           element={
             <ProtectedRoute roles={['AUTHOR', 'ADMIN']}>
               <NewPostPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="posts/:id/edit"
+          element={
+            <ProtectedRoute roles={['AUTHOR', 'ADMIN']}>
+              <EditPostPage />
             </ProtectedRoute>
           }
         />
