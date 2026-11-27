@@ -3,7 +3,7 @@
 A mini blog (users, posts, comments, likes) built step by step to learn GraphQL hands-on.
 
 - **Backend:** Node.js + Express 5 + Apollo Server 5 (GraphQL API), MySQL 8 via Drizzle ORM
-- **Frontend:** React + Vite (Apollo Client arrives in step 7)
+- **Frontend:** React + Vite + Apollo Client 4 + React Router
 - **Theory:** section numbers like §7.2 refer to `~/Desktop/Code/functionality/GraphQL.md`;
   Drizzle sections refer to `~/Desktop/Code/functionality/Drizzle.md`
 - **Step notes:** one file per step in [notes/](notes/)
@@ -16,7 +16,7 @@ A mini blog (users, posts, comments, likes) built step by step to learn GraphQL 
 - [x] **Step 4:** Mutations, input types, zod validation, Drizzle transactions, error codes ([notes/step04.md](notes/step04.md))
 - [x] **Step 5:** DataLoader for all relations, N+1 measured and fixed (GetFeed: 231 → 7 SQL queries) ([notes/step05.md](notes/step05.md))
 - [x] **Step 6:** JWT auth in context, `@auth` directive, ownership + field-level rules, draft visibility ([notes/step06.md](notes/step06.md))
-- [ ] Step 7
+- [x] **Step 7:** React + Apollo Client 4, routing, auth context, feed/post/user/search pages ([notes/step07.md](notes/step07.md))
 - [ ] Step 8
 - [ ] Step 9
 - [ ] Step 10
@@ -91,6 +91,7 @@ npm run dev               # nodemon restarts on file changes
 ```bash
 # Terminal 2: frontend (http://localhost:5173)
 cd frontend
+cp .env.example .env      # first time only (VITE_GRAPHQL_URL=http://localhost:4000/graphql)
 npm install               # first time only
 npm run dev
 ```
@@ -103,7 +104,9 @@ You should see in terminal 1:
 ❤️  Health at http://localhost:4000/health
 ```
 
-Then open http://localhost:5173 and you should see **"Backend status: ok"** and **"Database: up"**.
+Then open http://localhost:5173: the feed of published posts. Log in (top right) with a dev
+account below to see your drafts on your profile. For the cache, install the
+**Apollo Client DevTools** browser extension (Chrome/Firefox) and open its "Apollo" tab in DevTools.
 Open http://localhost:4000/graphql in the browser for Apollo Sandbox.
 
 ### Database commands (in `backend/`)
@@ -160,11 +163,12 @@ Saved operations to paste into Sandbox:
 ### Ports already in use?
 
 The frontend uses `strictPort: true`, so it fails instead of silently moving to 5174 (which CORS would then block).
+Vite 8 also refuses a second dev server for the same project; `--bypass-lock` allows it on another port.
 To run on other ports, override the env vars (real environment variables win over `.env`):
 
 ```bash
 cd backend  && PORT=4100 CORS_ORIGIN=http://localhost:5273 npm run dev
-cd frontend && VITE_API_URL=http://localhost:4100 npx vite --port 5273
+cd frontend && VITE_GRAPHQL_URL=http://localhost:4100/graphql npx vite --port 5273 --bypass-lock
 ```
 
 ## Project structure
@@ -192,15 +196,18 @@ GraphQL/
 │   ├── scripts/              migrate.js, seed.js, show-sql.js, eager-feed.js
 │   ├── middleware/           auth.js: Bearer token → user (or null) for the context
 │   └── utils/                ids, errors, validation, requestStore (AsyncLocalStorage), queryCountPlugin, loggers
-└── frontend/                 React app scaffolded with Vite
+└── frontend/                 React + Vite + Apollo Client 4
+    ├── .env / .env.example   VITE_GRAPHQL_URL
     └── src/
-        ├── App.jsx           a status page that calls the backend's /health
-        ├── components/       reusable UI pieces (PostCard, CommentList, ...)
-        ├── context/          React context providers (auth/current user)
-        ├── graphql/          query/mutation documents (gql`...`)
-        ├── hooks/            custom hooks wrapping Apollo's useQuery/useMutation
-        ├── pages/            one component per route/screen
-        └── services/         non-GraphQL helpers (token storage, Apollo Client setup)
+        ├── main.jsx          ApolloProvider → AuthProvider → BrowserRouter
+        ├── App.jsx           the routes (/, /posts/:id, /users/:id, /search, /login, /signup, /posts/new)
+        ├── index.css         all styles (no UI library)
+        ├── components/       Layout, PostCard, CommentList, TagList, ProtectedRoute, Avatar, Spinner, ErrorMessage
+        ├── context/          AuthContext: user, token, login/logout (resets the Apollo cache)
+        ├── graphql/          fragments.js, queries.js, mutations.js, subscriptions.js (step 9)
+        ├── hooks/            useAuth
+        ├── pages/            one component per route
+        └── services/         apolloClient.js (links + cache + type policies), tokenStorage, helpers
 ```
 
 Empty folders contain a `.gitkeep` file so Git tracks them (Git does not store empty folders).
