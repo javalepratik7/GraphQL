@@ -2,7 +2,6 @@
 // Entry point. Builds an Express app, mounts Apollo Server on /graphql,
 // adds a plain REST /health route, and starts listening.
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
 
 import express from 'express';
 import cors from 'cors';
@@ -18,6 +17,9 @@ import { addResolverLogging, operationLoggerPlugin } from './utils/resolverLogge
 import { pingDB, closeDB, describeDB, explainDbError } from './config/db.js';
 import { services } from './services/index.js';
 import { devUser } from './middleware/devUser.js'; // TEMP until step 6
+import { requestStoreMiddleware, getRequestStore } from './utils/requestStore.js';
+import { queryCountPlugin } from './utils/queryCountPlugin.js';
+import { createLoaders } from './graphql/dataloaders/index.js';
 
 // ---- Database first ----------------------------------------------------------
 // Check MySQL BEFORE accepting requests. If the password is wrong or MySQL is down,
@@ -53,6 +55,7 @@ const server = new ApolloServer({
   schema,
   plugins: [
     ApolloServerPluginDrainHttpServer({ httpServer }),
+    queryCountPlugin, // "[a1b2c3d4] GetFeed → 7 SQL queries, 15 ms" after every operation
     ...(logResolvers ? [operationLoggerPlugin] : []),
   ],
   // Apollo installs its own SIGINT/SIGTERM handlers by default; they would
@@ -90,6 +93,7 @@ app.get('/health', corsMiddleware, async (_req, res) => {
 // then Apollo.
 app.use(
   '/graphql',
+  requestStoreMiddleware, // AsyncLocalStorage: { requestId, dbQueries } for this request
   corsMiddleware, // = cors({ origin: env.CORS_ORIGIN })
   express.json(),
   devUser, // ⚠️ TEMP until step 6: req.user from the x-dev-user-id header (replaced by JWT)
@@ -97,11 +101,14 @@ app.use(
     // Runs once PER REQUEST (§7.5). Whatever we return here is the `context`
     // argument every resolver in this request receives.
     context: async ({ req }) => ({
-      requestId: randomUUID(),
+      requestId: getRequestStore().requestId,
       // Resolvers reach the data only through here: context.services.posts.list(...)
       services,
       // The acting user (row without passwordHash) or null. TEMP until step 6.
       user: req.user,
+      // NEW loaders for EVERY request: their cache must not outlive this request
+      // or leak to another user (§9.6).
+      loaders: createLoaders(req.user),
     }),
   })
 );

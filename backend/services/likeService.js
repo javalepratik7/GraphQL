@@ -1,16 +1,10 @@
 // services/likeService.js
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../config/db.js';
 import { likes } from '../models/schema.js';
 import { withDbErrors } from '../utils/dbErrors.js';
 import { requireUser } from './permissions.js';
 import * as postService from './postService.js';
-
-/** Served by likes_post_id_idx (the PK starts with user_id, so it can't help). */
-export async function countByPost(postId, tx = db) {
-  const [row] = await tx.select({ n: count() }).from(likes).where(eq(likes.postId, postId));
-  return row.n;
-}
 
 /**
  * Like ↔ unlike. Returns the post (so the client gets the new likeCount).

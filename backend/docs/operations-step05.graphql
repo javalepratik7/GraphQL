@@ -1,0 +1,74 @@
+# Step 5 operations: N+1 measured and fixed with DataLoader.
+# Watch the backend log: every operation prints
+#   [a1b2c3d4] GetFeed → 7 SQL queries, 15.2 ms
+# With DB_LOG=true you also see each SQL statement and each DataLoader batch:
+#   [userById] batch of 3 keys
+
+# Q1: one relation per post.
+query FeedAuthors {
+  posts {
+    title
+    author {
+      name
+    }
+  }
+}
+
+# Q2: the "feed card": several relations per post, plus nested comment authors.
+query GetFeed {
+  posts {
+    title
+    tags
+    author {
+      name
+    }
+    comments {
+      body
+      author {
+        name
+      }
+    }
+    likeCount
+    commentCount
+  }
+}
+
+# Q3: three levels deep: users → posts → comments → author.
+query UsersDeep {
+  users {
+    name
+    posts {
+      title
+      comments {
+        author {
+          name
+        }
+      }
+    }
+  }
+}
+
+# likedByMe depends on WHO asks (x-dev-user-id header, TEMP until step 6).
+# Without the header it is false everywhere.
+query FeedForMe {
+  posts(status: PUBLISHED) {
+    id
+    title
+    likeCount
+    likedByMe
+  }
+}
+
+# Two toggles of the SAME post in one document. Each returns likeCount through the
+# loader cache. Without clearing the cache in toggleLike, b would print a's stale count.
+# Headers: x-dev-user-id: u2
+mutation LikeTwiceSamePost {
+  a: toggleLike(postId: "p1") {
+    likeCount
+    likedByMe
+  }
+  b: toggleLike(postId: "p1") {
+    likeCount
+    likedByMe
+  }
+}

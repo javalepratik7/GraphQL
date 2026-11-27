@@ -1,6 +1,6 @@
 // services/commentService.js
 import { z } from 'zod';
-import { asc, count, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../config/db.js';
 import { comments, posts } from '../models/schema.js';
 import { validate } from '../utils/validate.js';
@@ -14,24 +14,11 @@ export const AddCommentSchema = z.object({
 });
 
 // ---- Reads ------------------------------------------------------------------------
+// Relations (author, tags, comments, counts…) are loaded in batches by
+// graphql/dataloaders/, not here: one query per LIST instead of one per item.
 export async function findById(id, tx = db) {
   const [comment] = await tx.select().from(comments).where(eq(comments.id, id));
   return comment ?? null;
-}
-
-/** Oldest first, like a conversation. Served by comments_post_id_created_at_idx. */
-export async function listByPost(postId) {
-  return db
-    .select()
-    .from(comments)
-    .where(eq(comments.postId, postId))
-    .orderBy(asc(comments.createdAt), asc(comments.id));
-}
-
-/** SELECT count(*) instead of fetching every comment just to count them. */
-export async function countByPost(postId) {
-  const [row] = await db.select({ n: count() }).from(comments).where(eq(comments.postId, postId));
-  return row.n;
 }
 
 // ---- Writes -----------------------------------------------------------------------
@@ -63,5 +50,5 @@ export async function remove(user, id, tx = db) {
 
   const [result] = await tx.delete(comments).where(eq(comments.id, id));
   if (result.affectedRows === 0) throw notFound('Comment');
-  return { id, success: true };
+  return { id, postId: comment.postId, success: true };
 }

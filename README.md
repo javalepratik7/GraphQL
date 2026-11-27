@@ -14,7 +14,7 @@ A mini blog (users, posts, comments, likes) built step by step to learn GraphQL 
 - [x] **Step 2:** Blog schema (types, enums, interface, union, DateTime scalar) + resolvers over in-memory data ([notes/step02.md](notes/step02.md))
 - [x] **Step 3:** MySQL + Drizzle ORM, migrations, resolver → service → model layers, seed script ([notes/step03.md](notes/step03.md))
 - [x] **Step 4:** Mutations, input types, zod validation, Drizzle transactions, error codes ([notes/step04.md](notes/step04.md))
-- [ ] Step 5
+- [x] **Step 5:** DataLoader for all relations, N+1 measured and fixed (GetFeed: 231 → 7 SQL queries) ([notes/step05.md](notes/step05.md))
 - [ ] Step 6
 - [ ] Step 7
 - [ ] Step 8
@@ -92,6 +92,7 @@ Open http://localhost:4000/graphql in the browser for Apollo Sandbox.
 | `npm run db:seed` | Wipe all tables and insert 4 users, 30 posts, 80 comments, 100 likes |
 | `npm run db:studio` | Browse the data in Drizzle Studio (https://local.drizzle.studio) |
 | `npm run db:show-sql` | Print the SQL Drizzle generates for our writes (`.toSQL()`), without running it |
+| `npm run db:eager-feed` | The feed via Drizzle's relational API (`with:`): prints its single SQL statement |
 
 ### Dev test accounts (DEV-ONLY data from `npm run db:seed`)
 
@@ -107,7 +108,8 @@ All passwords are **`password123`**. Never use these anywhere real.
 ### Debug switches (`backend/.env`, restart with `rs`)
 
 - `LOG_RESOLVERS=true` (or `all`): print every resolver as it runs.
-- `DB_LOG=true`: print every SQL statement Drizzle sends.
+- `DB_LOG=true`: print every SQL statement Drizzle sends, and every DataLoader batch (`[userById] batch of 3 keys`).
+- Always on: one line per GraphQL operation with its cost, e.g. `[a1b2c3d4] GetFeed → 7 SQL queries, 10.7 ms`.
 
 ### Quick checks
 
@@ -127,6 +129,7 @@ curl -X POST http://localhost:4000/graphql \
 Saved operations to paste into Sandbox:
 - [backend/docs/operations-step02.graphql](backend/docs/operations-step02.graphql): nested queries, variables, aliases, fragments, directives, unions
 - [backend/docs/operations-step04.graphql](backend/docs/operations-step04.graphql): mutations, validation errors, errors as data (needs the `x-dev-user-id` header)
+- [backend/docs/operations-step05.graphql](backend/docs/operations-step05.graphql): the N+1 benchmark queries, `likedByMe`, loader cache after mutations
 
 ### Ports already in use?
 
@@ -156,13 +159,13 @@ GraphQL/
 │   │   ├── typeDefs/         the schema (SDL), one file per feature: base, user, post, comment, search
 │   │   ├── resolvers/        thin resolvers per feature: ids in/out + one service call
 │   │   ├── scalars/          custom scalars (DateTime)
-│   │   ├── dataloaders/      batching/caching to fix N+1 queries (step 5)
+│   │   ├── dataloaders/      per-request DataLoaders (one SQL per relation per level) + invalidate.js
 │   │   └── directives/       custom schema directives like @auth
 │   ├── models/               Drizzle tables (users, posts + post_tags, comments, likes), relations, schema.js
 │   ├── services/             queries, zod schemas, permissions, transactions; `services` goes into the context
-│   ├── scripts/              migrate.js, seed.js, show-sql.js
+│   ├── scripts/              migrate.js, seed.js, show-sql.js, eager-feed.js
 │   ├── middleware/           Express middleware; devUser.js = TEMP x-dev-user-id header (until step 6)
-│   └── utils/                ids.js, errors.js, dbErrors.js, validate.js, errorsAsData.js, loggers, ...
+│   └── utils/                ids, errors, validation, requestStore (AsyncLocalStorage), queryCountPlugin, loggers
 └── frontend/                 React app scaffolded with Vite
     └── src/
         ├── App.jsx           a status page that calls the backend's /health

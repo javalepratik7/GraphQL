@@ -8,7 +8,7 @@
 // Every function that touches the DB takes an optional `tx = db` as its last argument,
 // so a caller can make it part of a bigger transaction.
 import { z } from 'zod';
-import { and, asc, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import { db } from '../config/db.js';
 import { posts, postTags } from '../models/schema.js';
 import { validate } from '../utils/validate.js';
@@ -49,6 +49,8 @@ export const UpdatePostSchema = z
   .refine((input) => Object.keys(input).length > 0, 'Send at least one field to update');
 
 // ---- Reads ------------------------------------------------------------------------
+// Relations (author, tags, comments, counts…) are loaded in batches by
+// graphql/dataloaders/, not here: one query per LIST instead of one per item.
 // Newest first; id breaks ties (matches index posts_status_created_at_id_idx).
 const newestFirst = [desc(posts.createdAt), desc(posts.id)];
 
@@ -81,20 +83,6 @@ export async function list({ status, tag, createdAfter } = {}) {
       : undefined,
   ];
   return db.select().from(posts).where(and(...conditions)).orderBy(...newestFirst);
-}
-
-export async function listByAuthor(authorId) {
-  return db.select().from(posts).where(eq(posts.authorId, authorId)).orderBy(...newestFirst);
-}
-
-/** ["api", "graphql"]: plain strings, alphabetical (read from the PK). */
-export async function tagsForPost(postId, tx = db) {
-  const rows = await tx
-    .select({ tag: postTags.tag })
-    .from(postTags)
-    .where(eq(postTags.postId, postId))
-    .orderBy(asc(postTags.tag));
-  return rows.map((r) => r.tag);
 }
 
 // ---- Writes -----------------------------------------------------------------------

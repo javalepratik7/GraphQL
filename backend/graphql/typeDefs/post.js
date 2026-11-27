@@ -29,6 +29,9 @@ export const postTypeDefs = `#graphql
     "Number of users who liked this post."
     likeCount: Int!
 
+    "True if the current user liked this post. Always false when not logged in."
+    likedByMe: Boolean!
+
     createdAt: DateTime!
 
     "When the post was last edited. Equals createdAt if never edited."

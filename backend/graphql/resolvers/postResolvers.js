@@ -1,29 +1,50 @@
 // graphql/resolvers/postResolvers.js
 import { GraphQLError } from 'graphql';
 import { toGid, fromGid, ID_PREFIX } from '../../utils/ids.js';
+import { primeAll } from '../dataloaders/index.js';
+import * as invalidate from '../dataloaders/invalidate.js';
 
 export const postResolvers = {
   Query: {
     // { status, tag, createdAfter } go straight to the service; missing ones are undefined.
-    posts: (_parent, args, { services }) => services.posts.list(args),
-    post: (_parent, { id }, { services }) => services.posts.findById(fromGid(id, ID_PREFIX.Post)),
+    // The list is one query anyway; priming postById means a later Comment.post
+    // for one of these posts needs no SQL.
+    posts: async (_parent, args, { services, loaders }) =>
+      primeAll(loaders.postById, await services.posts.list(args)),
+    post: (_parent, { id }, { loaders }) => loaders.postById.load(fromGid(id, ID_PREFIX.Post)),
   },
 
   // Every mutation: decode public ids (fromGid), pass context.user (TEMP: from the
   // x-dev-user-id header until step 6), call ONE service function. Permissions,
-  // validation and transactions all live in the service.
+  // validation and transactions all live in the service. Then tell this request's
+  // loaders what changed (dataloaders/invalidate.js), so the fields selected on the
+  // result, and any later mutation in the same document, don't read a stale cache.
   Mutation: {
-    createPost: (_p, { input }, { services, user }) => services.posts.create(user, input),
-    updatePost: (_p, { id, input }, { services, user }) =>
-      services.posts.update(user, fromGid(id, ID_PREFIX.Post), input),
-    publishPost: (_p, { id }, { services, user }) =>
-      services.posts.publish(user, fromGid(id, ID_PREFIX.Post)),
-    deletePost: async (_p, { id }, { services, user }) => {
+    createPost: async (_p, { input }, { services, user, loaders }) => {
+      const post = await services.posts.create(user, input);
+      invalidate.afterPostCreated(loaders, post);
+      return post;
+    },
+    updatePost: async (_p, { id, input }, { services, user, loaders }) => {
+      const post = await services.posts.update(user, fromGid(id, ID_PREFIX.Post), input);
+      invalidate.afterPostUpdated(loaders, post);
+      return post;
+    },
+    publishPost: async (_p, { id }, { services, user, loaders }) => {
+      const post = await services.posts.publish(user, fromGid(id, ID_PREFIX.Post));
+      invalidate.afterPostUpdated(loaders, post);
+      return post;
+    },
+    deletePost: async (_p, { id }, { services, user, loaders }) => {
       const result = await services.posts.remove(user, fromGid(id, ID_PREFIX.Post));
+      invalidate.afterPostDeleted(loaders, result.id);
       return { ...result, id: toGid(ID_PREFIX.Post, result.id) };
     },
-    toggleLike: (_p, { postId }, { services, user }) =>
-      services.likes.toggle(user, fromGid(postId, ID_PREFIX.Post, 'postId')),
+    toggleLike: async (_p, { postId }, { services, user, loaders }) => {
+      const post = await services.likes.toggle(user, fromGid(postId, ID_PREFIX.Post, 'postId'));
+      invalidate.afterLikeToggled(loaders, post.id); // likeCount + likedByMe are now stale
+      return post;
+    },
   },
 
   Post: {
@@ -42,12 +63,14 @@ export const postResolvers = {
       return post.body.length <= length ? post.body : post.body.slice(0, length).trimEnd() + '…';
     },
 
-    // TODO step 5: N+1. Each of these runs one SQL query PER POST in a list:
-    // 30 posts × author = 30 "select … from users where id = ?".
-    author: (post, _args, { services }) => services.users.findById(post.authorId),
-    tags: (post, _args, { services }) => services.posts.tagsForPost(post.id),
-    comments: (post, _args, { services }) => services.comments.listByPost(post.id),
-    commentCount: (post, _args, { services }) => services.comments.countByPost(post.id),
-    likeCount: (post, _args, { services }) => services.likes.countByPost(post.id),
+    // DataLoader: each call only REGISTERS a key. All Post.author calls made while
+    // resolving one list are sent as ONE "where id in (…)" query (§9.3).
+    // Keys are DB ids (numbers) straight from the row: no string/number mismatch.
+    author: (post, _args, { loaders }) => loaders.userById.load(post.authorId),
+    tags: (post, _args, { loaders }) => loaders.tagsByPost.load(post.id),
+    comments: (post, _args, { loaders }) => loaders.commentsByPost.load(post.id),
+    commentCount: (post, _args, { loaders }) => loaders.commentCountByPost.load(post.id),
+    likeCount: (post, _args, { loaders }) => loaders.likeCountByPost.load(post.id),
+    likedByMe: (post, _args, { loaders }) => loaders.likedByViewer.load(post.id),
   },
 };

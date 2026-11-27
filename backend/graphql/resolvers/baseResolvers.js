@@ -3,11 +3,12 @@
 import { parseGid, ID_PREFIX } from '../../utils/ids.js';
 import { resolveTypeName } from '../../utils/resolveTypeName.js';
 
-// Which service finds which prefix: "u5" → users.findById(5).
+// Which loader/service finds which prefix: "u5" → userById.load(5).
+// (Comments have no by-id loader: nothing loads many comments by id.)
 const findByPrefix = {
-  [ID_PREFIX.User]: (services, dbId) => services.users.findById(dbId),
-  [ID_PREFIX.Post]: (services, dbId) => services.posts.findById(dbId),
-  [ID_PREFIX.Comment]: (services, dbId) => services.comments.findById(dbId),
+  [ID_PREFIX.User]: ({ loaders }, dbId) => loaders.userById.load(dbId),
+  [ID_PREFIX.Post]: ({ loaders }, dbId) => loaders.postById.load(dbId),
+  [ID_PREFIX.Comment]: ({ services }, dbId) => services.comments.findById(dbId),
 };
 
 export const baseResolvers = {
@@ -16,9 +17,9 @@ export const baseResolvers = {
 
     // The prefix says which table to look in. A well-formed id with an unknown
     // prefix ("z5") or a missing row → null, the same as "not found".
-    node: (_parent, { id }, { services }) => {
+    node: (_parent, { id }, context) => {
       const { prefix, dbId } = parseGid(id);
-      return findByPrefix[prefix]?.(services, dbId) ?? null;
+      return findByPrefix[prefix]?.(context, dbId) ?? null;
     },
   },
 
