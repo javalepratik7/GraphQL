@@ -5,10 +5,11 @@
 //   posts:           FULLTEXT MATCH … AGAINST   uses the posts_title_body_ft index,
 //                                    matches whole words, ranks by relevance.
 import { GraphQLError } from 'graphql';
-import { desc, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, like, or, sql } from 'drizzle-orm';
 import { db } from '../config/db.js';
 import { users, posts, comments } from '../models/schema.js';
 import { publicUserColumns } from './userService.js';
+import { visiblePosts } from './postService.js';
 
 const LIMIT_PER_TYPE = 20;
 
@@ -35,7 +36,8 @@ function toBooleanQuery(term) {
     .join(' ');
 }
 
-export async function search(rawTerm) {
+/** `viewer` decides which drafts (and comments on drafts) may appear. */
+export async function search(rawTerm, viewer) {
   const term = rawTerm.trim();
   if (term.length < 2) {
     throw new GraphQLError('search(term:) needs at least 2 characters', {
@@ -58,12 +60,19 @@ export async function search(rawTerm) {
       .where(or(like(users.name, pattern), like(users.bio, pattern)))
       .limit(LIMIT_PER_TYPE),
     ftQuery
-      ? db.select().from(posts).where(matchPosts).orderBy(desc(matchPosts)).limit(LIMIT_PER_TYPE)
+      ? db
+          .select()
+          .from(posts)
+          .where(and(matchPosts, visiblePosts(viewer)))
+          .orderBy(desc(matchPosts))
+          .limit(LIMIT_PER_TYPE)
       : [],
+    // Comments only from posts the viewer may see (join + the same shared rule).
     db
-      .select()
+      .select(getTableColumns(comments))
       .from(comments)
-      .where(like(comments.body, pattern))
+      .innerJoin(posts, eq(posts.id, comments.postId))
+      .where(and(like(comments.body, pattern), visiblePosts(viewer)))
       .orderBy(desc(comments.createdAt))
       .limit(LIMIT_PER_TYPE),
   ]);

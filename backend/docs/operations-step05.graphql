@@ -48,7 +48,7 @@ query UsersDeep {
   }
 }
 
-# likedByMe depends on WHO asks (x-dev-user-id header, TEMP until step 6).
+# likedByMe depends on WHO asks (Authorization: Bearer <token>, see step 6).
 # Without the header it is false everywhere.
 query FeedForMe {
   posts(status: PUBLISHED) {
@@ -61,7 +61,7 @@ query FeedForMe {
 
 # Two toggles of the SAME post in one document. Each returns likeCount through the
 # loader cache. Without clearing the cache in toggleLike, b would print a's stale count.
-# Headers: x-dev-user-id: u2
+# Headers: Authorization: Bearer <token of rohan@inkwell.dev>
 mutation LikeTwiceSamePost {
   a: toggleLike(postId: "p1") {
     likeCount

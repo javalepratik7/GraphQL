@@ -41,6 +41,7 @@ export const postTypeDefs = `#graphql
   extend type Query {
     """
     Posts, newest first. Every argument is an optional filter; pass none to get all posts.
+    Drafts are included only for their author (and for admins).
     """
     posts(
       "Only posts with this status."
@@ -51,7 +52,7 @@ export const postTypeDefs = `#graphql
       createdAfter: DateTime
     ): [Post!]!
 
-    "One post by id, or null if there is no such post."
+    "One post by id, or null if there is no such post OR it is a draft you may not see."
     post(id: ID!): Post
   }
 
@@ -81,18 +82,18 @@ export const postTypeDefs = `#graphql
 
   extend type Mutation {
     "Create a post as the current user (AUTHOR or ADMIN)."
-    createPost(input: CreatePostInput!): Post!
+    createPost(input: CreatePostInput!): Post! @auth(requires: AUTHOR)
 
     "Change some fields of a post (its author or an ADMIN)."
-    updatePost(id: ID!, input: UpdatePostInput!): Post!
+    updatePost(id: ID!, input: UpdatePostInput!): Post! @auth(requires: AUTHOR)
 
     "Set status to PUBLISHED. Publishing an already published post is a no-op."
-    publishPost(id: ID!): Post!
+    publishPost(id: ID!): Post! @auth(requires: AUTHOR)
 
     "Delete a post. Its comments, likes and tags are deleted with it."
-    deletePost(id: ID!): DeletePayload!
+    deletePost(id: ID!): DeletePayload! @auth(requires: AUTHOR)
 
     "Like the post, or unlike it if the current user already liked it. Returns the post with the new likeCount."
-    toggleLike(postId: ID!): Post!
+    toggleLike(postId: ID!): Post! @auth
   }
 `;

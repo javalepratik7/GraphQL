@@ -7,8 +7,12 @@ export const userTypeDefs = `#graphql
     "Display name shown on posts and comments."
     name: String!
 
-    "Login email. (Will be visible only to the user themself once auth exists.)"
-    email: String!
+    """
+    Login email. Field-level rule: only the user themself and admins see it; for
+    everyone else it is null. (Was String! before step 6. Making a field nullable
+    is a breaking change for clients that assumed a value, see §8.)
+    """
+    email: String
 
     role: Role!
 
@@ -18,7 +22,7 @@ export const userTypeDefs = `#graphql
     "URL of the profile picture. Null means: show a default avatar."
     avatarUrl: String
 
-    "Every post this user wrote, newest first. An empty list if they wrote none."
+    "Every post this user wrote that you may see (drafts only for the author and admins), newest first."
     posts: [Post!]!
 
     createdAt: DateTime!
@@ -69,6 +73,12 @@ export const userTypeDefs = `#graphql
     ValidationError in data (not in errors). Not being logged in is still a
     thrown UNAUTHENTICATED error: that's not something the form can fix.
     """
-    updateProfile(input: UpdateProfileInput!): UpdateProfileResult!
+    updateProfile(input: UpdateProfileInput!): UpdateProfileResult! @auth
+
+    """
+    ADMIN only: promote or demote a user. Admins can't change their own role.
+    Takes effect on that user's next request (no new token needed).
+    """
+    setUserRole(userId: ID!, role: Role!): User! @auth(requires: ADMIN)
   }
 `;

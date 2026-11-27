@@ -3,6 +3,7 @@
 // request (in `context`), never at module level:
 //  - the cache lives only as long as one request, so the next request sees new data;
 //  - likedByViewer answers for THIS request's user only;
+//  - postById / postsByAuthor hide drafts this user may not see (visiblePosts);
 //  - concurrent requests never share cached rows.
 import { createUserByIdLoader } from './userLoader.js';
 import { createPostByIdLoader } from './postLoader.js';
@@ -16,10 +17,10 @@ export function createLoaders(user) {
   return {
     // one-to-one
     userById: createUserByIdLoader(),
-    postById: createPostByIdLoader(),
+    postById: createPostByIdLoader(user),
     // one-to-many
     commentsByPost: createCommentsByPostLoader(),
-    postsByAuthor: createPostsByAuthorLoader(),
+    postsByAuthor: createPostsByAuthorLoader(user),
     tagsByPost: createTagsByPostLoader(),
     // counts
     likeCountByPost: createLikeCountByPostLoader(),

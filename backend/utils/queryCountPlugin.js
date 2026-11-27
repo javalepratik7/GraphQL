@@ -13,8 +13,8 @@
 //                         every SQL statement has finished. The right moment to count.
 //
 // The counter itself lives in the AsyncLocalStorage store (utils/requestStore.js),
-// filled by the Drizzle logger. The count includes the devUser lookup (1 query) when
-// the x-dev-user-id header is sent, because that SQL is part of this request too.
+// filled by the Drizzle logger. The count includes the user lookup (1 query) when
+// an Authorization: Bearer token is sent, because that SQL is part of this request too.
 import { getRequestStore } from './requestStore.js';
 
 export const queryCountPlugin = {

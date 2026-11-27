@@ -1,0 +1,126 @@
+# Step 6 operations: JWT authentication + authorization. Paste into Apollo Sandbox.
+#
+# HOW TO ACT AS A USER IN SANDBOX
+#   1. Run Login below (Variables: { "email": "rohan@inkwell.dev", "password": "password123" }).
+#   2. Copy data.login.token from the response.
+#   3. Headers tab → add   Authorization   Bearer <paste the token>
+#   4. Run any other operation: it now runs as that user. Remove the header to be logged out.
+#
+# Dev accounts (all "password123"): asha@ ADMIN (u1), rohan@ AUTHOR (u2),
+# meera@ READER (u3), kavya@ AUTHOR (u4)  — all @inkwell.dev.
+# Ids assume a fresh `npm run db:seed`: p1 = Rohan's published post, p8 = Rohan's
+# DRAFT, p6 = Kavya's post, p16 = Asha's DRAFT.
+# The full expected-result matrix is in docs/auth-tests.md.
+
+mutation Login($email: String!, $password: String!) {
+  login(email: $email, password: $password) {
+    token
+    user {
+      id
+      name
+      email
+      role
+    }
+  }
+}
+
+# null without a token. NOT an error: "nobody is logged in" is a valid answer.
+query Me {
+  me {
+    id
+    name
+    email
+    role
+  }
+}
+
+# Variables: { "input": { "name": "New Writer", "email": "new@inkwell.dev", "password": "longenough" } }
+# Run it twice → the second time: CONFLICT "An account with this email already exists".
+mutation Signup($input: SignupInput!) {
+  signup(input: $input) {
+    token
+    user {
+      id
+      role
+      email
+    }
+  }
+}
+
+# Logged out → UNAUTHENTICATED; as meera (READER) → FORBIDDEN; as rohan/kavya → works.
+mutation CreatePostAuth {
+  createPost(input: { title: "Auth test post", body: "Created with a JWT." }) {
+    id
+    status
+    author {
+      name
+    }
+  }
+}
+
+# As kavya (other author) → FORBIDDEN; as rohan (owner) or asha (admin) → works.
+mutation EditRohansPost {
+  updatePost(id: "p1", input: { title: "Why GraphQL? (edited)" }) {
+    id
+    title
+  }
+}
+
+# Draft visibility: p8 is Rohan's DRAFT.
+#   logged out / kavya / meera → post: null, not in posts, not in user.posts, search, node
+#   rohan (owner) / asha (admin) → visible everywhere
+query DraftEverywhere {
+  post(id: "p8") {
+    id
+    title
+    status
+  }
+  node(id: "p8") {
+    id
+  }
+  user(id: "u2") {
+    posts {
+      id
+      status
+    }
+  }
+  search(term: "dataloader") {
+    __typename
+    ... on Post {
+      id
+      status
+    }
+  }
+  drafts: posts(status: DRAFT) {
+    id
+    title
+  }
+}
+
+# Field-level: email is null except your own (admins see all).
+query Emails {
+  users {
+    id
+    name
+    email
+  }
+}
+
+# ADMIN only. Variables: { "userId": "u3", "role": "AUTHOR" }  (then set it back to READER)
+mutation SetRole($userId: ID!, $role: Role!) {
+  setUserRole(userId: $userId, role: $role) {
+    id
+    name
+    role
+  }
+}
+
+# Any logged-in user (READER is enough).
+mutation CommentAuth {
+  addComment(input: { postId: "p1", body: "Commenting with a real token" }) {
+    id
+    author {
+      name
+    }
+  }
+}

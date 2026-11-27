@@ -50,7 +50,8 @@ export const baseTypeDefs = `#graphql
   \`extend type Mutation\`. Top-level mutation fields run one after another, in
   order (§5.2), unlike query fields.
 
-  TEMP until step 6: send the header \`x-dev-user-id: u2\` to act as a user.
+  Most mutations need a logged-in user: send \`Authorization: Bearer <token>\`
+  (get a token from \`login\` or \`signup\`). Fields marked @auth say which role.
   """
   type Mutation
 

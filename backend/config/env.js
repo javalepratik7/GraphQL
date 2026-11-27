@@ -8,7 +8,7 @@ import dotenv from 'dotenv';
 dotenv.config({ quiet: true });
 
 // Variables the app cannot run without (GraphQL.md §17.5).
-const REQUIRED = ['DATABASE_URL'];
+const REQUIRED = ['DATABASE_URL', 'JWT_SECRET'];
 
 const missing = REQUIRED.filter((key) => !process.env[key]);
 if (missing.length > 0) {
@@ -17,6 +17,15 @@ if (missing.length > 0) {
   throw new Error(
     `Missing required environment variable(s): ${missing.join(', ')}. ` +
       'Copy backend/.env.example to backend/.env and fill them in.'
+  );
+}
+
+// A short secret can be brute-forced offline from any token an attacker sees
+// (HS256 = HMAC-SHA256). 32+ random bytes is the usual minimum.
+if (process.env.JWT_SECRET.length < 32) {
+  throw new Error(
+    'JWT_SECRET is too short (need 32+ characters). Generate one with:\n' +
+      '  node -e "console.log(require(\'node:crypto\').randomBytes(48).toString(\'base64url\'))"'
   );
 }
 
@@ -32,4 +41,10 @@ export const env = Object.freeze({
   DATABASE_URL: process.env.DATABASE_URL,
   // Print every SQL statement Drizzle sends (see config/db.js).
   DB_LOG: process.env.DB_LOG === 'true',
+  // Signs and verifies login tokens. Anyone who knows it can mint tokens for ANY user.
+  JWT_SECRET: process.env.JWT_SECRET,
+  // How long a token stays valid: '7d', '12h', '15m' (jsonwebtoken's ms format).
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
+  // Print why a token was rejected ("[auth] token rejected: jwt expired").
+  AUTH_DEBUG: process.env.AUTH_DEBUG !== 'false',
 });

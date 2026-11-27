@@ -1,9 +1,10 @@
 # Step 4 operations: mutations. Paste this file into Apollo Sandbox
 # (http://localhost:4000/graphql) and pick an operation with ▶.
 #
-# ⚠️ TEMP until step 6: in Sandbox's "Headers" tab add
-#      x-dev-user-id: u2        (Rohan, AUTHOR)
-#    Other dev users: u1 Asha ADMIN, u3 Meera READER, u4 Kavya AUTHOR.
+# Since step 6: log in first (docs/operations-step06.graphql → Login) and add the
+# token in Sandbox's "Headers" tab:   Authorization: Bearer <token>
+#    Dev users (password123): rohan@inkwell.dev AUTHOR, asha@inkwell.dev ADMIN,
+#    meera@inkwell.dev READER, kavya@inkwell.dev AUTHOR.
 #
 # Ids below assume a fresh `npm run db:seed`. createPost prints the new id: use it
 # (e.g. "p31") in the variables of the next operations.
@@ -148,7 +149,7 @@ mutation CommentOnMissingPost {
 # 10. Errors as DATA: updateProfile returns User | ValidationError.
 #     Variables: { "input": { "name": "X", "avatarUrl": "javascript:alert(1)" } }  → ValidationError in data
 #     Variables: { "input": { "bio": "Learning GraphQL step by step." } }        → User
-#     Without the x-dev-user-id header → thrown UNAUTHENTICATED (in errors).
+#     Without the Authorization header → thrown UNAUTHENTICATED (in errors).
 mutation UpdateProfile($input: UpdateProfileInput!) {
   updateProfile(input: $input) {
     __typename

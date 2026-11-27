@@ -16,7 +16,8 @@ import { resolvers } from './graphql/resolvers/index.js';
 import { addResolverLogging, operationLoggerPlugin } from './utils/resolverLogger.js';
 import { pingDB, closeDB, describeDB, explainDbError } from './config/db.js';
 import { services } from './services/index.js';
-import { devUser } from './middleware/devUser.js'; // TEMP until step 6
+import { getUserFromRequest } from './middleware/auth.js';
+import { authDirectiveTransformer } from './graphql/directives/authDirective.js';
 import { requestStoreMiddleware, getRequestStore } from './utils/requestStore.js';
 import { queryCountPlugin } from './utils/queryCountPlugin.js';
 import { createLoaders } from './graphql/dataloaders/index.js';
@@ -44,7 +45,12 @@ const httpServer = http.createServer(app);
 // instead of letting Apollo do it. Later steps transform this schema object:
 // custom directives like @auth (step 6) and subscriptions over WebSocket (step 9).
 // It also merges our arrays of typeDefs and resolver maps.
-const schema = makeExecutableSchema({ typeDefs, resolvers });
+let schema = makeExecutableSchema({ typeDefs, resolvers });
+
+// @auth(requires: ROLE) in the SDL → wrap those fields' resolvers with a role check.
+// mapSchema returns a NEW schema object, so this must happen after makeExecutableSchema
+// and before anything else wraps resolvers (the logger below).
+schema = authDirectiveTransformer(schema);
 
 const logResolvers = env.LOG_RESOLVERS !== 'false';
 if (logResolvers) {
@@ -89,27 +95,32 @@ app.get('/health', corsMiddleware, async (_req, res) => {
 });
 
 // ---- GraphQL ---------------------------------------------------------------
-// Middleware order matters: CORS first, then JSON body parsing, then who-is-calling,
-// then Apollo.
+// Middleware order matters: request store, CORS, JSON body parsing, then Apollo.
 app.use(
   '/graphql',
   requestStoreMiddleware, // AsyncLocalStorage: { requestId, dbQueries } for this request
   corsMiddleware, // = cors({ origin: env.CORS_ORIGIN })
   express.json(),
-  devUser, // ⚠️ TEMP until step 6: req.user from the x-dev-user-id header (replaced by JWT)
   expressMiddleware(server, {
     // Runs once PER REQUEST (§7.5). Whatever we return here is the `context`
     // argument every resolver in this request receives.
-    context: async ({ req }) => ({
-      requestId: getRequestStore().requestId,
-      // Resolvers reach the data only through here: context.services.posts.list(...)
-      services,
-      // The acting user (row without passwordHash) or null. TEMP until step 6.
-      user: req.user,
-      // NEW loaders for EVERY request: their cache must not outlive this request
-      // or leak to another user (§9.6).
-      loaders: createLoaders(req.user),
-    }),
+    context: async ({ req }) => {
+      // AUTHENTICATION happens here, once per request (§10.1): "Authorization:
+      // Bearer <jwt>" → verified → the user row, or null. Never throws: an invalid
+      // or expired token just means "logged out" (middleware/auth.js explains why).
+      const user = await getUserFromRequest(req);
+      return {
+        requestId: getRequestStore().requestId,
+        // The logged-in user (row without passwordHash) or null. Every resolver,
+        // the @auth directive and every service decide with THIS value.
+        user,
+        // NEW loaders for EVERY request, built for this user: their cache must not
+        // outlive the request or leak to another user (§9.6).
+        loaders: createLoaders(user),
+        // Resolvers reach the data only through here: context.services.posts.list(...)
+        services,
+      };
+    },
   })
 );
 

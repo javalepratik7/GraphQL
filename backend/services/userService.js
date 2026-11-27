@@ -7,7 +7,8 @@ import { asc, eq } from 'drizzle-orm';
 import { db } from '../config/db.js';
 import { users } from '../models/schema.js';
 import { validate } from '../utils/validate.js';
-import { requireUser } from './permissions.js';
+import { forbidden, notFound } from '../utils/errors.js';
+import { requireAuth, requireRole, sameId } from '../utils/authz.js';
 
 // bio and avatarUrl are nullable columns, so here an explicit null is allowed and
 // means "clear it". (Compare UpdatePostSchema, where null is rejected.)
@@ -22,6 +23,8 @@ export const UpdateProfileSchema = z
 
 // Every column EXCEPT passwordHash. Reused by every read so the hash can never
 // leak into a GraphQL response by accident (select() with no argument = all columns).
+// authService.login is the ONE query that reads password_hash. email IS selected,
+// but the User.email resolver hides it from anyone but its owner and admins.
 export const publicUserColumns = {
   id: users.id,
   name: users.name,
@@ -44,11 +47,32 @@ export async function list() {
 
 /** The logged-in user edits their own profile. Throws BAD_USER_INPUT on invalid input. */
 export async function updateProfile(user, input, tx = db) {
-  requireUser(user);
+  requireAuth({ user });
   const data = validate(UpdateProfileSchema, input);
   await tx
     .update(users)
     .set({ ...data, updatedAt: new Date() })
     .where(eq(users.id, user.id));
   return findById(user.id, tx);
+}
+
+export const SetRoleSchema = z.enum(['READER', 'AUTHOR', 'ADMIN']);
+
+/**
+ * ADMIN only (also @auth(requires: ADMIN) on the mutation). An admin can't change
+ * their OWN role: the last admin could otherwise lock everyone out.
+ * The new role takes effect on the user's NEXT request, without a new token:
+ * middleware/auth.js reloads the user row (and its role) on every request.
+ */
+export async function setRole(admin, userId, role, tx = db) {
+  requireRole({ user: admin }, 'ADMIN');
+  const newRole = validate(SetRoleSchema, role);
+  if (sameId(admin.id, userId)) throw forbidden('You cannot change your own role');
+
+  const [result] = await tx
+    .update(users)
+    .set({ role: newRole, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  if (result.affectedRows === 0) throw notFound('User');
+  return findById(userId, tx);
 }

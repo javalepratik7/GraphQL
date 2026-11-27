@@ -15,16 +15,39 @@ A mini blog (users, posts, comments, likes) built step by step to learn GraphQL 
 - [x] **Step 3:** MySQL + Drizzle ORM, migrations, resolver → service → model layers, seed script ([notes/step03.md](notes/step03.md))
 - [x] **Step 4:** Mutations, input types, zod validation, Drizzle transactions, error codes ([notes/step04.md](notes/step04.md))
 - [x] **Step 5:** DataLoader for all relations, N+1 measured and fixed (GetFeed: 231 → 7 SQL queries) ([notes/step05.md](notes/step05.md))
-- [ ] Step 6
+- [x] **Step 6:** JWT auth in context, `@auth` directive, ownership + field-level rules, draft visibility ([notes/step06.md](notes/step06.md))
 - [ ] Step 7
 - [ ] Step 8
 - [ ] Step 9
 - [ ] Step 10
 
-> ⚠️ **Temporary dev auth (until step 6).** Mutations identify the acting user from the
-> request header `x-dev-user-id: u2`. **Anyone can claim to be anyone**: this is only for
-> learning on localhost and is replaced by JWT login in step 6 (`backend/middleware/devUser.js`).
-> In Sandbox, add it in the **Headers** tab. With curl: `-H "x-dev-user-id: u2"`.
+## Authentication (JWT)
+
+Mutations and private data need a token. Log in, then send it on every request as
+`Authorization: Bearer <token>`. Without it you're a logged-out visitor: published
+posts, comments and profiles still work, `me` is `null`.
+
+**Get a token in Sandbox** (http://localhost:4000/graphql):
+
+1. Run this mutation (the file [backend/docs/operations-step06.graphql](backend/docs/operations-step06.graphql) has it as **Login**):
+   ```graphql
+   mutation { login(email: "rohan@inkwell.dev", password: "password123") { token user { id role } } }
+   ```
+2. Copy the `token` from the response.
+3. Open the **Headers** tab, add key `Authorization` with value `Bearer <token>`.
+4. Every operation now runs as Rohan. Delete the header to be logged out again.
+
+**With curl:**
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:4000/graphql -H "Content-Type: application/json" \
+  -d '{"query":"mutation { login(email: \"rohan@inkwell.dev\", password: \"password123\") { token } }"}' \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.login.token')
+curl -s -X POST http://localhost:4000/graphql -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" -d '{"query":"{ me { id name email role } }"}'
+```
+
+Who may do what is listed in [backend/docs/auth-tests.md](backend/docs/auth-tests.md); `npm run test:auth` checks it all.
 
 ## MySQL setup (once)
 
@@ -57,7 +80,8 @@ You need Node.js 20+ and MySQL 8. Use two terminals.
 ```bash
 # Terminal 1: backend (http://localhost:4000)
 cd backend
-cp .env.example .env      # first time only, then set DATABASE_URL
+cp .env.example .env      # first time only, then set DATABASE_URL and JWT_SECRET:
+#   node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 npm install               # first time only
 npm run db:migrate        # create/update the tables (safe to run again)
 npm run db:seed           # wipe + insert dev test data
@@ -93,6 +117,7 @@ Open http://localhost:4000/graphql in the browser for Apollo Sandbox.
 | `npm run db:studio` | Browse the data in Drizzle Studio (https://local.drizzle.studio) |
 | `npm run db:show-sql` | Print the SQL Drizzle generates for our writes (`.toSQL()`), without running it |
 | `npm run db:eager-feed` | The feed via Drizzle's relational API (`with:`): prints its single SQL statement |
+| `npm run test:auth` | Logs in as every seed user and checks the auth matrix (server must be running on a seeded DB) |
 
 ### Dev test accounts (DEV-ONLY data from `npm run db:seed`)
 
@@ -120,16 +145,17 @@ curl -X POST http://localhost:4000/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"{ posts(status: PUBLISHED) { id title author { name } } }"}'
 
-# a mutation, acting as Rohan (u2). TEMP header until step 6
+# a mutation as Rohan: get $TOKEN first (see "Authentication (JWT)" above)
 curl -X POST http://localhost:4000/graphql \
-  -H "Content-Type: application/json" -H "x-dev-user-id: u2" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
   -d '{"query":"mutation($i: CreatePostInput!){ createPost(input: $i){ id title status tags } }","variables":{"i":{"title":"Hello from curl","body":"First!","tags":["demo"]}}}'
 ```
 
 Saved operations to paste into Sandbox:
 - [backend/docs/operations-step02.graphql](backend/docs/operations-step02.graphql): nested queries, variables, aliases, fragments, directives, unions
-- [backend/docs/operations-step04.graphql](backend/docs/operations-step04.graphql): mutations, validation errors, errors as data (needs the `x-dev-user-id` header)
+- [backend/docs/operations-step04.graphql](backend/docs/operations-step04.graphql): mutations, validation errors, errors as data (needs a token)
 - [backend/docs/operations-step05.graphql](backend/docs/operations-step05.graphql): the N+1 benchmark queries, `likedByMe`, loader cache after mutations
+- [backend/docs/operations-step06.graphql](backend/docs/operations-step06.graphql): login, signup, `me`, roles, drafts everywhere, field-level email
 
 ### Ports already in use?
 
@@ -164,7 +190,7 @@ GraphQL/
 │   ├── models/               Drizzle tables (users, posts + post_tags, comments, likes), relations, schema.js
 │   ├── services/             queries, zod schemas, permissions, transactions; `services` goes into the context
 │   ├── scripts/              migrate.js, seed.js, show-sql.js, eager-feed.js
-│   ├── middleware/           Express middleware; devUser.js = TEMP x-dev-user-id header (until step 6)
+│   ├── middleware/           auth.js: Bearer token → user (or null) for the context
 │   └── utils/                ids, errors, validation, requestStore (AsyncLocalStorage), queryCountPlugin, loggers
 └── frontend/                 React app scaffolded with Vite
     └── src/

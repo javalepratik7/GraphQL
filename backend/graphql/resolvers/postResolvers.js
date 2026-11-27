@@ -9,14 +9,15 @@ export const postResolvers = {
     // { status, tag, createdAfter } go straight to the service; missing ones are undefined.
     // The list is one query anyway; priming postById means a later Comment.post
     // for one of these posts needs no SQL.
-    posts: async (_parent, args, { services, loaders }) =>
-      primeAll(loaders.postById, await services.posts.list(args)),
+    // The viewer decides which drafts are included (services/postService.js visiblePosts).
+    posts: async (_parent, args, { services, loaders, user }) =>
+      primeAll(loaders.postById, await services.posts.list(user, args)),
     post: (_parent, { id }, { loaders }) => loaders.postById.load(fromGid(id, ID_PREFIX.Post)),
   },
 
-  // Every mutation: decode public ids (fromGid), pass context.user (TEMP: from the
-  // x-dev-user-id header until step 6), call ONE service function. Permissions,
-  // validation and transactions all live in the service. Then tell this request's
+  // Every mutation: decode public ids (fromGid), pass context.user (from the JWT,
+  // middleware/auth.js), call ONE service function. @auth in the schema already
+  // checked "logged in + role"; ownership, validation and transactions live in the service. Then tell this request's
   // loaders what changed (dataloaders/invalidate.js), so the fields selected on the
   // result, and any later mutation in the same document, don't read a stale cache.
   Mutation: {

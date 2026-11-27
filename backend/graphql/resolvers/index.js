@@ -7,6 +7,7 @@ import { userResolvers } from './userResolvers.js';
 import { postResolvers } from './postResolvers.js';
 import { commentResolvers } from './commentResolvers.js';
 import { searchResolvers } from './searchResolvers.js';
+import { authResolvers } from './authResolvers.js';
 
 export const resolvers = [
   scalarResolvers,
@@ -15,4 +16,5 @@ export const resolvers = [
   postResolvers,
   commentResolvers,
   searchResolvers,
+  authResolvers,
 ];

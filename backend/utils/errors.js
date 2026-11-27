@@ -22,7 +22,7 @@ export const notFound = (what) => make('NOT_FOUND')(`${what} not found`);
 export const forbidden = (message = 'You are not allowed to do this') => make('FORBIDDEN')(message);
 
 export const unauthenticated = (
-  message = 'Not logged in. TEMP until step 6: send the header x-dev-user-id: u2'
+  message = 'You must be logged in (send the header Authorization: Bearer <token>)'
 ) => make('UNAUTHENTICATED')(message);
 
 export const conflict = (message) => make('CONFLICT')(message);

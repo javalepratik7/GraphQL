@@ -8,7 +8,7 @@ import { resolveTypeName } from '../../utils/resolveTypeName.js';
 const findByPrefix = {
   [ID_PREFIX.User]: ({ loaders }, dbId) => loaders.userById.load(dbId),
   [ID_PREFIX.Post]: ({ loaders }, dbId) => loaders.postById.load(dbId),
-  [ID_PREFIX.Comment]: ({ services }, dbId) => services.comments.findById(dbId),
+  [ID_PREFIX.Comment]: ({ services, user }, dbId) => services.comments.findById(dbId, user),
 };
 
 export const baseResolvers = {

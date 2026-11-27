@@ -24,9 +24,9 @@ export const commentTypeDefs = `#graphql
 
   extend type Mutation {
     "Comment on a post as the current user (any role)."
-    addComment(input: AddCommentInput!): Comment!
+    addComment(input: AddCommentInput!): Comment! @auth
 
     "Delete a comment (its author, the post's author, or an ADMIN)."
-    deleteComment(id: ID!): DeletePayload!
+    deleteComment(id: ID!): DeletePayload! @auth
   }
 `;

@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../config/db.js';
 import { likes } from '../models/schema.js';
 import { withDbErrors } from '../utils/dbErrors.js';
-import { requireUser } from './permissions.js';
+import { requireAuth } from '../utils/authz.js';
 import * as postService from './postService.js';
 
 /**
@@ -15,10 +15,12 @@ import * as postService from './postService.js';
  *      key, and ON DUPLICATE KEY UPDATE user_id = user_id turns that into a no-op
  *      instead of an error (Drizzle.md §12: preferred over INSERT IGNORE, which would
  *      also hide unrelated errors).
- *   A missing post → the post_id foreign key rejects the INSERT → NOT_FOUND.
+ *   A missing post, or someone else's draft → NOT_FOUND (checked first, with the
+ *   shared visibility rule; the post_id foreign key remains the backstop).
  */
 export async function toggle(user, postId, tx = db) {
-  requireUser(user);
+  requireAuth({ user });
+  await postService.getVisibleOrThrow(postId, user, tx);
   const mine = and(eq(likes.userId, user.id), eq(likes.postId, postId));
 
   await withDbErrors(() =>
@@ -33,5 +35,5 @@ export async function toggle(user, postId, tx = db) {
     })
   );
 
-  return postService.findById(postId, tx);
+  return postService.findById(postId, user, tx);
 }

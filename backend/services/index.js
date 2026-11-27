@@ -13,5 +13,6 @@ import * as posts from './postService.js';
 import * as comments from './commentService.js';
 import * as likes from './likeService.js';
 import * as search from './searchService.js';
+import * as auth from './authService.js';
 
-export const services = Object.freeze({ users, posts, comments, likes, search });
+export const services = Object.freeze({ users, posts, comments, likes, search, auth });

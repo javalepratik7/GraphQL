@@ -8,7 +8,9 @@ import { conflict, notFound } from './errors.js';
 // Which GraphQL type a referenced table holds, for "Post not found"-style messages.
 const TABLE_TO_TYPE = { users: 'User', posts: 'Post', comments: 'Comment' };
 
-export function translateDbError(error) {
+// messages.conflict lets a caller say WHAT already exists, e.g. for signup:
+//   withDbErrors(() => tx.insert(users)…, { conflict: 'An account with this email already exists' })
+export function translateDbError(error, messages = {}) {
   // Drizzle wraps driver errors in DrizzleQueryError ("Failed query: …") and keeps
   // the mysql2 error, which has the code, in `cause`.
   const err = error?.cause ?? error;
@@ -16,7 +18,7 @@ export function translateDbError(error) {
   switch (err?.code) {
     // 1062: a UNIQUE index or PRIMARY KEY already has this value.
     case 'ER_DUP_ENTRY':
-      return conflict('This already exists');
+      return conflict(messages.conflict ?? 'This already exists');
 
     // 1452: insert/update points a foreign key at a row that doesn't exist,
     // e.g. addComment on post 99999. The message names the referenced table:
@@ -37,10 +39,10 @@ export function translateDbError(error) {
 }
 
 /** Runs fn and translates known MySQL errors: await withDbErrors(() => tx.insert(...)) */
-export async function withDbErrors(fn) {
+export async function withDbErrors(fn, messages) {
   try {
     return await fn();
   } catch (error) {
-    throw translateDbError(error);
+    throw translateDbError(error, messages);
   }
 }
