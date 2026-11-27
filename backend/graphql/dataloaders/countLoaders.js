@@ -4,7 +4,7 @@
 // result at all, so missing → 0.
 import { count, inArray } from 'drizzle-orm';
 import { db } from '../../config/db.js';
-import { comments, likes } from '../../models/schema.js';
+import { comments } from '../../models/schema.js';
 import { createLoader } from './helpers.js';
 
 /** Rule 1 + 2 for counts: one number per key, in key order, 0 if absent. */
@@ -13,17 +13,8 @@ const countsInKeyOrder = (keys, rows) => {
   return keys.map((key) => byKey.get(key) ?? 0);
 };
 
-// SELECT post_id, count(*) FROM likes WHERE post_id IN (…) GROUP BY post_id
-// → served by likes_post_id_idx
-export const createLikeCountByPostLoader = () =>
-  createLoader('likeCountByPost', async (postIds) => {
-    const rows = await db
-      .select({ postId: likes.postId, n: count() })
-      .from(likes)
-      .where(inArray(likes.postId, postIds))
-      .groupBy(likes.postId);
-    return countsInKeyOrder(postIds, rows);
-  });
+// (Step 5's likeCountByPost loader is gone since step 9: Post.likeCount reads the
+// denormalized posts.like_count column, already in every post row: 0 queries.)
 
 // SELECT post_id, count(*) FROM comments WHERE post_id IN (…) GROUP BY post_id
 // → served by comments_post_id_created_at_idx (post_id is its first column)

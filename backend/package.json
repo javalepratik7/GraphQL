@@ -11,6 +11,9 @@
     "db:seed": "node scripts/seed.js",
     "db:show-sql": "node scripts/show-sql.js",
     "db:eager-feed": "node scripts/eager-feed.js",
+    "db:explain-feed": "node scripts/feed-explain.js",
+    "db:bulk-posts": "node scripts/bulk-posts.js",
+    "demo:offset": "node scripts/offsetDemo.js",
     "test:auth": "node scripts/authSmokeTest.js"
   },
   "description": "Inkwell GraphQL API (Express + Apollo Server)",

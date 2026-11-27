@@ -1,37 +1,60 @@
-// src/pages/FeedPage.jsx   /   and   /?tag=graphql
-import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@apollo/client/react';
-import { GET_FEED } from '../graphql/queries.js';
+// src/pages/FeedPage.jsx   /   and e.g.   /?tag=graphql&sort=likes&search=cache
+// Filters come from the URL (FeedFilters writes it); the list is one Relay connection
+// per filter + sort, loaded 10 at a time as you scroll (usePostFeed + InfiniteScroll).
+import { useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { usePostFeed } from '../hooks/usePostFeed.js';
+import { feedVariablesFromParams } from '../services/feedParams.js';
+import { FeedFilters } from '../components/FeedFilters.jsx';
+import { InfiniteScroll } from '../components/InfiniteScroll.jsx';
 import { PostCard } from '../components/PostCard.jsx';
 import { Spinner } from '../components/Spinner.jsx';
 import { ErrorMessage } from '../components/ErrorMessage.jsx';
 
+const HEADINGS = {
+  CREATED_ATDESC: 'Latest posts',
+  CREATED_ATASC: 'Oldest posts',
+  LIKESDESC: 'Most liked posts',
+  TITLEASC: 'Posts A–Z',
+};
+
 export function FeedPage() {
   const [params] = useSearchParams();
-  const tag = params.get('tag') || null;
+  const paramString = params.toString();
+  // Rebuilt only when the URL changes. (useQuery compares variables by value anyway;
+  // this just keeps loadMore's identity stable between renders.)
+  const { filter, orderBy } = useMemo(() => feedVariablesFromParams(new URLSearchParams(paramString)), [paramString]);
+  const { posts, totalCount, hasNextPage, loading, loadingMore, error, loadMore } = usePostFeed({ filter, orderBy });
 
-  // Default fetchPolicy is cache-first: coming BACK to the feed renders from the
-  // cache with no request. (notes/step07.md compares the other policies.)
-  const { data, loading, error } = useQuery(GET_FEED, { variables: { tag } });
+  const heading = filter.search
+    ? `Posts matching “${filter.search}”`
+    : filter.tag
+      ? `Posts tagged #${filter.tag}`
+      : (HEADINGS[orderBy.field + orderBy.direction] ?? 'Posts');
 
   return (
     <section>
       <div className="page-title">
-        <h1>{tag ? `Posts tagged #${tag}` : 'Latest posts'}</h1>
-        {tag && (
-          <Link to="/" className="button button--ghost">
-            Clear filter
-          </Link>
+        <h1>{heading}</h1>
+        {!loading && posts.length > 0 && (
+          <span className="muted">
+            {posts.length} of {totalCount}
+          </span>
         )}
       </div>
-      {loading && !data && <Spinner />}
+      <FeedFilters />
+      {loading && <Spinner />}
       <ErrorMessage error={error} title="Couldn't load the feed" />
-      {data?.posts.length === 0 && <p className="muted">No posts {tag ? `tagged #${tag}` : 'yet'}.</p>}
-      <div className="post-list">
-        {data?.posts.map((post) => (
-          <PostCard key={post.id} post={post} />
-        ))}
-      </div>
+      {!loading && !error && posts.length === 0 && <p className="muted">No posts match these filters.</p>}
+      {posts.length > 0 && (
+        <InfiniteScroll hasMore={hasNextPage} loading={loadingMore} onLoadMore={loadMore}>
+          <div className="post-list">
+            {posts.map((post) => (
+              <PostCard key={post.id} post={post} />
+            ))}
+          </div>
+        </InfiniteScroll>
+      )}
     </section>
   );
 }

@@ -93,8 +93,8 @@ console.log('Authentication');
   const tampered = token.owner.slice(0, -2) + (token.owner.endsWith('AA') ? 'BB' : 'AA');
   const forged = jwt.sign({ sub: '1', role: 'ADMIN' }, 'not-the-real-secret-not-the-real-secret', { issuer: JWT_ISSUER });
   for (const [name, t] of [['expired', expired], ['tampered', tampered], ['forged (wrong secret)', forged], ['garbage', 'abc.def']]) {
-    const r = await gql('{ me { id } posts(status: PUBLISHED) { id } }', {}, t);
-    check(`${name} token → me null, public data still works`, !r.errors && r.data.me === null && r.data.posts.length > 0, r);
+    const r = await gql('{ me { id } posts(filter: { status: PUBLISHED }) { totalCount } }', {}, t);
+    check(`${name} token → me null, public data still works`, !r.errors && r.data.me === null && r.data.posts.totalCount > 0, r);
   }
 
   const email = `${SIGNUP_PREFIX}${Date.now()}@inkwell.dev`;
@@ -117,9 +117,9 @@ console.log('\nVisibility (drafts never leak) and field-level email');
   const READ = `query($d: ID!) {
     post(id: $d) { id }
     node(id: $d) { id }
-    user(id: "u2") { posts { id } }
+    user(id: "u2") { posts(first: 50) { edges { node { id } } } }
     search(term: "dataloader") { ... on Post { id } }
-    posts { id status }
+    posts(first: 50) { edges { node { id status } } }
     users { id email }
   }`;
   const canSeeDraft = { anon: false, reader: false, owner: true, other: false, admin: true };
@@ -134,14 +134,14 @@ console.log('\nVisibility (drafts never leak) and field-level email');
     const paths = {
       'post(id)': d.post?.id === OWN_DRAFT,
       'node(id)': d.node?.id === OWN_DRAFT,
-      'user.posts': d.user.posts.some((p) => p.id === OWN_DRAFT),
+      'user.posts': d.user.posts.edges.some((e) => e.node.id === OWN_DRAFT),
       search: d.search.some((p) => p.id === OWN_DRAFT),
-      posts: d.posts.some((p) => p.id === OWN_DRAFT),
+      posts: d.posts.edges.some((e) => e.node.id === OWN_DRAFT),
     };
     const wrong = Object.entries(paths).filter(([, seen]) => seen !== sees).map(([k]) => k);
     check(`${col}: draft ${OWN_DRAFT} ${sees ? 'visible' : 'hidden'} in post, node, user.posts, search, posts`, wrong.length === 0, { wrongPaths: wrong });
 
-    const foreignDrafts = d.posts.filter((p) => p.status === 'DRAFT' && !(col === 'owner' || col === 'admin'));
+    const foreignDrafts = d.posts.edges.map((e) => e.node).filter((p) => p.status === 'DRAFT' && !(col === 'owner' || col === 'admin'));
     if (col === 'other' || col === 'anon' || col === 'reader') {
       check(`${col}: posts contains no drafts at all`, foreignDrafts.length === 0, foreignDrafts);
     }
@@ -152,6 +152,14 @@ console.log('\nVisibility (drafts never leak) and field-level email');
     const label = col === 'anon' ? 'all null' : col === 'admin' ? 'all emails' : `only ${userId[col]}`;
     check(`${col}: users { email } → ${label}`, JSON.stringify(visibleEmails) === JSON.stringify(expected), visibleEmails);
   }
+}
+
+// ---- 2b. admin-only offset list (step 9) ----------------------------------------------
+console.log('\nadminUsers (@auth(requires: ADMIN))');
+{
+  const ADMIN_USERS = `{ adminUsers(page: 1, pageSize: 2) { total page pageSize items { id } } }`;
+  const expected = { anon: 'UNAUTHENTICATED', reader: 'FORBIDDEN', owner: 'FORBIDDEN', other: 'FORBIDDEN', admin: 'ok' };
+  for (const col of COLS) expectCode(`adminUsers as ${col}`, await gql(ADMIN_USERS, {}, token[col]), expected[col]);
 }
 
 // ---- 3. writing: role + ownership ------------------------------------------------------

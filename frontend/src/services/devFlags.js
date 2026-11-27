@@ -1,23 +1,34 @@
 // src/services/devFlags.js
 // DEV-ONLY switches for experiments, kept in localStorage so they survive reloads.
 //   simulateFailure: every MUTATION fails with a fake network error after 800 ms,
-//   so you can watch an optimistic update appear and then roll back.
-const KEY = 'inkwell.dev.simulateFailure';
+//                    so you can watch an optimistic update appear and then roll back.
+//   keyArgsBug:      (step 9) Query.posts uses relayStylePagination(['orderBy'])
+//                    WITHOUT 'filter', so every tag/search shares ONE cached list.
+//                    Read once when the cache is created: changing it reloads the page.
+const KEYS = {
+  simulateFailure: 'inkwell.dev.simulateFailure',
+  keyArgsBug: 'inkwell.dev.keyArgsBug',
+};
 
-export function isFailureSimulated() {
+function getFlag(name) {
   if (!import.meta.env.DEV) return false;
   try {
-    return localStorage.getItem(KEY) === '1';
+    return localStorage.getItem(KEYS[name]) === '1';
   } catch {
     return false;
   }
 }
 
-export function setFailureSimulated(on) {
+function setFlag(name, on) {
   try {
-    if (on) localStorage.setItem(KEY, '1');
-    else localStorage.removeItem(KEY);
+    if (on) localStorage.setItem(KEYS[name], '1');
+    else localStorage.removeItem(KEYS[name]);
   } catch {
     /* ignore */
   }
 }
+
+export const isFailureSimulated = () => getFlag('simulateFailure');
+export const setFailureSimulated = (on) => setFlag('simulateFailure', on);
+export const isKeyArgsBugOn = () => getFlag('keyArgsBug');
+export const setKeyArgsBug = (on) => setFlag('keyArgsBug', on);

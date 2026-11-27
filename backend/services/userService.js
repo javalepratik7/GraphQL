@@ -3,11 +3,11 @@
 // business rules). Drizzle IS the data-access layer, so there's no extra "model
 // function" wrapper: the tables in models/ plus the query builder are enough.
 import { z } from 'zod';
-import { asc, eq } from 'drizzle-orm';
+import { asc, count, eq } from 'drizzle-orm';
 import { db } from '../config/db.js';
 import { users } from '../models/schema.js';
 import { validate } from '../utils/validate.js';
-import { forbidden, notFound } from '../utils/errors.js';
+import { badInput, forbidden, notFound } from '../utils/errors.js';
 import { requireAuth, requireRole, sameId } from '../utils/authz.js';
 
 // bio and avatarUrl are nullable columns, so here an explicit null is allowed and
@@ -43,6 +43,33 @@ export async function findById(id, tx = db) {
 
 export async function list() {
   return db.select(publicUserColumns).from(users).orderBy(asc(users.id));
+}
+
+/**
+ * OFFSET pagination (step 9), for the admin users table: "page 3 of 7".
+ *   SELECT … ORDER BY id LIMIT 20 OFFSET 40   +   SELECT count(*) FROM users
+ * Simple and allows jumping to any page, but MySQL still reads and throws away the
+ * 40 skipped rows, and an insert/delete while browsing shifts every later page
+ * (scripts/offsetDemo.js shows the duplicate). Fine for a small admin table.
+ * ORDER BY id (unique) so the order is fully defined: without it, MySQL may return
+ * rows in a different order per query and pages could overlap even without inserts.
+ */
+export async function listPage(admin, { page = 1, pageSize = 20 } = {}) {
+  requireRole({ user: admin }, 'ADMIN');
+  if (!Number.isInteger(page) || page < 1) throw badInput('page must be 1 or more', { page: ['page must be 1 or more'] });
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw badInput('pageSize must be 1–100', { pageSize: ['pageSize must be 1–100'] });
+  }
+  const [items, [{ total }]] = await Promise.all([
+    db
+      .select(publicUserColumns)
+      .from(users)
+      .orderBy(asc(users.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ total: count() }).from(users),
+  ]);
+  return { items, total, page, pageSize };
 }
 
 /** The logged-in user edits their own profile. Throws BAD_USER_INPUT on invalid input. */

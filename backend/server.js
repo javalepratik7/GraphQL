@@ -38,7 +38,7 @@ const app = express();
 
 // We create the HTTP server ourselves (instead of app.listen) so that:
 //  1. Apollo's drain plugin can wait for in-flight requests on shutdown, and
-//  2. in step 9 we can attach a WebSocket server for subscriptions (§13).
+//  2. a later step can attach a WebSocket server for subscriptions (§13).
 const httpServer = http.createServer(app);
 
 // Build the schema ourselves (SDL + resolvers → one executable GraphQLSchema)

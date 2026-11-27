@@ -5,14 +5,37 @@
 import { gql } from '@apollo/client';
 import { USER_SUMMARY, POST_CARD, COMMENT_FIELDS } from './fragments.js';
 
-/** The home page: published posts, newest first, optionally one tag. */
+/**
+ * The feed: ONE PAGE of a Relay connection (step 9). The first request has no $after;
+ * fetchMore asks for the next page with $after = pageInfo.endCursor, and the
+ * relayStylePagination policy (services/apolloClient.js) appends its edges to the
+ * same cached list. $filter / $orderBy pick WHICH list (each combination is cached
+ * separately: keyArgs). Built from the URL by services/feedParams.js.
+ */
 export const GET_FEED = gql`
-  query GetFeed($tag: String) {
-    posts(status: PUBLISHED, tag: $tag) {
-      ...PostCard
+  query GetFeed($first: Int, $after: String, $filter: PostFilter, $orderBy: PostOrder) {
+    posts(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
+      edges {
+        cursor
+        node {
+          ...PostCard
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      totalCount
     }
   }
   ${POST_CARD}
+`;
+
+/** Tags for the feed's tag select (only tags of posts you may see). */
+export const GET_TAGS = gql`
+  query GetTags {
+    tags
+  }
 `;
 
 /** One post with its full body and comments. null = missing OR someone else's draft. */
@@ -42,16 +65,30 @@ export const GET_ME = gql`
   ${USER_SUMMARY}
 `;
 
-/** A profile. posts includes drafts only when it's your own profile (or you're admin). */
+/**
+ * A profile + one page of their posts (drafts only on your own profile, or as admin).
+ * User.posts is a connection too: fetchMore({ variables: { after } }) loads more and
+ * relayStylePagination() on User.posts appends them.
+ */
 export const GET_USER = gql`
-  query GetUser($id: ID!) {
+  query GetUser($id: ID!, $first: Int, $after: String) {
     user(id: $id) {
       ...UserSummary
       bio
       email
       createdAt
-      posts {
-        ...PostCard
+      posts(first: $first, after: $after) {
+        edges {
+          cursor
+          node {
+            ...PostCard
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        totalCount
       }
     }
   }
@@ -92,6 +129,27 @@ export const SEARCH = gql`
           title
         }
       }
+    }
+  }
+  ${USER_SUMMARY}
+`;
+
+/**
+ * ADMIN only. OFFSET pagination, for comparison: numbered pages. Every (page, pageSize)
+ * is a separate cache entry (no type policy: all arguments are key arguments), which is
+ * exactly what numbered pages want: page 2 replaces page 1 on screen, it doesn't append.
+ */
+export const ADMIN_USERS = gql`
+  query AdminUsers($page: Int, $pageSize: Int) {
+    adminUsers(page: $page, pageSize: $pageSize) {
+      items {
+        ...UserSummary
+        email
+        createdAt
+      }
+      total
+      page
+      pageSize
     }
   }
   ${USER_SUMMARY}

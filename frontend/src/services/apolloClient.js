@@ -17,15 +17,15 @@
 //   SetContextLink  non-terminating: adds the Authorization header, passes it on.
 //   simulateFailure dev-only, just before HttpLink: fails mutations on demand.
 //   HttpLink        terminating: actually sends POST /graphql.
-// Step 9 will add a split before HttpLink: subscriptions go to a WebSocket link.
+// A later step adds a split before HttpLink: subscriptions go to a WebSocket link.
 import { ApolloClient, ApolloLink, CombinedGraphQLErrors, HttpLink, InMemoryCache } from '@apollo/client';
 import { SetContextLink } from '@apollo/client/link/context';
 import { ErrorLink } from '@apollo/client/link/error';
-import { getMainDefinition } from '@apollo/client/utilities';
+import { getMainDefinition, relayStylePagination } from '@apollo/client/utilities';
 import { mergeMap, throwError, timer } from 'rxjs';
 import { getToken } from './tokenStorage.js';
 import { emitAppEvent } from './appEvents.js';
-import { isFailureSimulated } from './devFlags.js';
+import { isFailureSimulated, isKeyArgsBugOn } from './devFlags.js';
 
 const httpLink = new HttpLink({
   uri: import.meta.env.VITE_GRAPHQL_URL ?? 'http://localhost:4000/graphql',
@@ -72,10 +72,40 @@ const simulateFailureLink = new ApolloLink((operation, forward) => {
   return timer(800).pipe(mergeMap(() => throwError(() => new TypeError('Failed to fetch (simulated failure)'))));
 });
 
+// ── PAGINATION (step 9, GraphQL.md §12.5 + §14.6) ─────────────────────────────────
+// relayStylePagination(keyArgs) is a ready-made field policy for Relay connections:
+//   merge: a page fetched WITH `after` is APPENDED to the edges already cached;
+//          a page WITHOUT `after` (a first page) REPLACES them.
+//   read:  returns the merged edges (skipping evicted posts) + pageInfo + totalCount.
+//
+// keyArgs = which arguments make a DIFFERENT LIST. Every other argument (first,
+// after) is a pagination argument: its results are merged INTO the same list.
+//   ['filter', 'orderBy']  posts:{"filter":{"status":"PUBLISHED","tag":"react"},"orderBy":{…}}
+//                          one cached list per filter + sort combination: switching
+//                          tags and back is instant, from the cache.
+//   ['orderBy'] (the bug)  filter is NOT part of the key, so #react and "all posts"
+//                          share one list: the #react first page REPLACES the cached
+//                          feed, and going back to "all" shows react posts with NO
+//                          request (cache-first found "its" list). Scrolling then
+//                          appends unfiltered pages after react ones. Toggle it in the
+//                          dev panel; notes/step09.md has the measurements.
+// User.posts: relayStylePagination() with no keyArgs: one list per User object
+// (User:u2.posts), since first/after are its only arguments.
+const postsKeyArgs = isKeyArgsBugOn() ? ['orderBy'] : ['filter', 'orderBy'];
+
 export const cache = new InMemoryCache({
   typePolicies: {
+    User: {
+      fields: {
+        posts: relayStylePagination(),
+      },
+    },
     Query: {
       fields: {
+        posts: relayStylePagination(postsKeyArgs),
+        // adminUsers: NO policy on purpose. Default keyArgs = all arguments, so
+        // adminUsers({"page":1,"pageSize":3}) and ({"page":2,…}) are separate
+        // entries: numbered pages replace each other on screen, they don't append.
         // CACHE REDIRECTS (§14.6). GetPost asks for Query.post(id: "p12"). The cache
         // has never seen that FIELD, but it may already hold the OBJECT Post:p12
         // (from the feed). This read function points the field at that object, so

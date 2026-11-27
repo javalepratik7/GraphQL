@@ -1,0 +1,1 @@
+ALTER TABLE `posts` ADD `like_count` int unsigned DEFAULT 0 NOT NULL;

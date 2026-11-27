@@ -4,14 +4,29 @@ import { toGid, fromGid, ID_PREFIX } from '../../utils/ids.js';
 import { primeAll } from '../dataloaders/index.js';
 import * as invalidate from '../dataloaders/invalidate.js';
 
+/** PostFilter with its public authorId ("u2") turned into a DB id (2). */
+const decodeFilter = (filter) =>
+  filter?.authorId != null
+    ? { ...filter, authorId: fromGid(filter.authorId, ID_PREFIX.User, 'filter.authorId') }
+    : filter;
+
 export const postResolvers = {
   Query: {
-    // { status, tag, createdAfter } go straight to the service; missing ones are undefined.
-    // The list is one query anyway; priming postById means a later Comment.post
-    // for one of these posts needs no SQL.
-    // The viewer decides which drafts are included (services/postService.js visiblePosts).
-    posts: async (_parent, args, { services, loaders, user }) =>
-      primeAll(loaders.postById, await services.posts.list(user, args)),
+    // One page of posts (services/postService.js listConnection). The filter's
+    // authorId is a public id ("u2") and is decoded here, like every id argument.
+    // Priming postById: a later Comment.post / node(id) for one of these needs no SQL.
+    posts: async (_parent, { first, after, filter, orderBy }, { services, loaders, user }) => {
+      const connection = await services.posts.listConnection({
+        viewer: user,
+        first,
+        after,
+        filter: decodeFilter(filter),
+        orderBy,
+      });
+      primeAll(loaders.postById, connection.edges.map((e) => e.node));
+      return connection;
+    },
+    tags: (_parent, _args, { services, user }) => services.posts.listTags(user),
     post: (_parent, { id }, { loaders }) => loaders.postById.load(fromGid(id, ID_PREFIX.Post)),
   },
 
@@ -43,7 +58,7 @@ export const postResolvers = {
     },
     toggleLike: async (_p, { postId }, { services, user, loaders }) => {
       const post = await services.likes.toggle(user, fromGid(postId, ID_PREFIX.Post, 'postId'));
-      invalidate.afterLikeToggled(loaders, post.id); // likeCount + likedByMe are now stale
+      invalidate.afterLikeToggled(loaders, post); // new row (like_count); likedByMe is stale
       return post;
     },
   },
@@ -71,7 +86,8 @@ export const postResolvers = {
     tags: (post, _args, { loaders }) => loaders.tagsByPost.load(post.id),
     comments: (post, _args, { loaders }) => loaders.commentsByPost.load(post.id),
     commentCount: (post, _args, { loaders }) => loaders.commentCountByPost.load(post.id),
-    likeCount: (post, _args, { loaders }) => loaders.likeCountByPost.load(post.id),
+    // No resolver needed any more: likeCount is a column of the row (step 9), so the
+    // default resolver returns post.likeCount. (Step 5 used a COUNT loader here.)
     likedByMe: (post, _args, { loaders }) => loaders.likedByViewer.load(post.id),
   },
 };

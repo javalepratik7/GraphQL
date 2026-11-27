@@ -21,7 +21,7 @@ export function useCommentMutations(postId) {
   //      thrown away FIRST, then update() runs on the real cache.
   // So commentCount + 1 is applied twice but only one survives, and the temp comment
   // vanishes as the real one appears. The dedupe check stops a double entry if the
-  // comment is already in the list (a refetch or, in step 9, a subscription got there first).
+  // comment is already in the list (a refetch or, in a later step, a subscription got there first).
   const [addMutation] = useMutation(ADD_COMMENT, {
     update(cache, { data }) {
       const comment = data?.addComment;

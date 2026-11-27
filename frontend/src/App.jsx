@@ -11,6 +11,7 @@ import { SignupPage } from './pages/SignupPage.jsx';
 import { NewPostPage } from './pages/NewPostPage.jsx';
 import { EditPostPage } from './pages/EditPostPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
+import { AdminUsersPage } from './pages/AdminUsersPage.jsx';
 
 export default function App() {
   return (
@@ -38,6 +39,14 @@ export default function App() {
         <Route path="posts/:id" element={<PostPage />} />
         <Route path="users/:id" element={<UserPage />} />
         <Route path="search" element={<SearchPage />} />
+        <Route
+          path="admin/users"
+          element={
+            <ProtectedRoute roles={['ADMIN']}>
+              <AdminUsersPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="login" element={<LoginPage />} />
         <Route path="signup" element={<SignupPage />} />
         <Route path="*" element={<NotFoundPage />} />

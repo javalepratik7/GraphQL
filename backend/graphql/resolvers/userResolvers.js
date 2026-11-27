@@ -35,6 +35,12 @@ export const userResolvers = {
     me: (_parent, _args, { user }) => user,
     users: async (_parent, _args, { services, loaders }) =>
       primeAll(loaders.userById, await services.users.list()),
+    // Offset pagination: numbered pages for the admin table (step 9).
+    adminUsers: async (_parent, { page, pageSize }, { services, loaders, user }) => {
+      const result = await services.users.listPage(user, { page, pageSize });
+      primeAll(loaders.userById, result.items);
+      return result;
+    },
     user: (_parent, { id }, { loaders }) => loaders.userById.load(fromGid(id, ID_PREFIX.User)),
   },
 
@@ -45,7 +51,12 @@ export const userResolvers = {
     // who may SEE it. Everyone else gets null. (Inside this resolver `user` is the
     // parent row, `viewer` is the logged-in user from context.)
     email: (user, _args, { user: viewer }) => (canSeeEmail(viewer, user) ? user.email : null),
-    posts: (user, _args, { loaders }) => loaders.postsByAuthor.load(user.id),
+    // A connection, like Query.posts, with the author fixed. One query per user (+ a
+    // COUNT if totalCount is selected). Fine for a profile page; for a LIST of users
+    // with their posts (users { posts(first: 3) }) this is N+1 again, and batching
+    // "first 3 posts per author" needs ROW_NUMBER() OVER (PARTITION BY author_id …).
+    posts: (user, { first, after }, { services, user: viewer }) =>
+      services.posts.listConnection({ viewer, first, after, filter: { authorId: user.id } }),
     username: (user) => user.name,
     // name, email, role, bio, avatarUrl, createdAt: default resolvers (row[fieldName]).
   },

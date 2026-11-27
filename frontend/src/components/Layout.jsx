@@ -44,6 +44,7 @@ export function Layout() {
             {user ? (
               <>
                 {canWritePosts(user) && <NavLink to="/posts/new">New post</NavLink>}
+                {user.role === 'ADMIN' && <NavLink to="/admin/users">Users</NavLink>}
                 <Link to={`/users/${user.id}`} className="nav__user">
                   {user.name} <RoleBadge role={user.role} />
                 </Link>

@@ -14,31 +14,28 @@
 
 const refresh = (loader, key, value) => loader.clear(key).prime(key, value);
 
-/** createPost: cache the new row; the author's post list changed. */
+/** createPost: cache the new row. (Lists are connections, queried fresh each time.) */
 export function afterPostCreated(loaders, post) {
   refresh(loaders.postById, post.id, post);
-  loaders.postsByAuthor.clear(post.authorId);
 }
 
 /** updatePost / publishPost: new row (title, status, updatedAt); tags may have changed. */
 export function afterPostUpdated(loaders, post) {
   refresh(loaders.postById, post.id, post);
   loaders.tagsByPost.clear(post.id);
-  loaders.postsByAuthor.clear(post.authorId); // the list holds the old row too
 }
 
 /** deletePost: everything about the post is gone (ON DELETE CASCADE). */
 export function afterPostDeleted(loaders, postId) {
-  for (const name of ['postById', 'tagsByPost', 'commentsByPost', 'likeCountByPost', 'commentCountByPost', 'likedByViewer']) {
+  for (const name of ['postById', 'tagsByPost', 'commentsByPost', 'commentCountByPost', 'likedByViewer']) {
     loaders[name].clear(postId);
   }
-  loaders.postsByAuthor.clearAll(); // we no longer know the author id cheaply
 }
 
-/** toggleLike: the count and "did I like it" changed for this post. */
-export function afterLikeToggled(loaders, postId) {
-  loaders.likeCountByPost.clear(postId);
-  loaders.likedByViewer.clear(postId);
+/** toggleLike: the row (like_count) and "did I like it" changed for this post. */
+export function afterLikeToggled(loaders, post) {
+  refresh(loaders.postById, post.id, post);
+  loaders.likedByViewer.clear(post.id);
 }
 
 /** addComment / deleteComment: the post's comment list and count changed. */

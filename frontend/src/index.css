@@ -587,8 +587,8 @@ textarea[aria-invalid='true'] {
   left: 16px;
   bottom: 16px;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
   background: var(--surface);
   border: 1px dashed var(--border);
   border-radius: 8px;
@@ -596,6 +596,12 @@ textarea[aria-invalid='true'] {
   font-size: 0.8rem;
   color: var(--muted);
   z-index: 20;
+}
+.dev-panel label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 .dev-panel--on {
   border-color: var(--danger);
@@ -606,4 +612,85 @@ textarea[aria-invalid='true'] {
 .form textarea,
 .form label .muted {
   font-weight: 400;
+}
+
+/* ---- Step 9: feed filters, infinite scroll, offset pagination ---------------------- */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.feed-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.feed-filters__search {
+  flex: 1 1 220px;
+}
+.feed-filters input,
+.feed-filters select,
+.page-title select {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.feed-filters input {
+  width: 100%;
+}
+.feed-filters__hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.sentinel {
+  height: 1px;
+}
+.list-end {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 48px;
+}
+.table-wrap {
+  padding: 0;
+  overflow-x: auto;
+}
+.table-wrap.is-stale {
+  opacity: 0.55;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.admin-table th,
+.admin-table td {
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.admin-table tr:last-child td {
+  border-bottom: 0;
+}
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+.pagination > span:first-child {
+  margin-right: auto;
+}
+.pagination__current {
+  font-weight: 700;
+  color: var(--accent);
 }

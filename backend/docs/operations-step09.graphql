@@ -1,0 +1,134 @@
+# Step 9: cursor pagination, filtering, sorting, offset admin list.
+# Paste into Apollo Sandbox (http://localhost:4000/graphql). Variables are below each
+# operation. Run "FirstPage", copy pageInfo.endCursor into $after, run it again.
+# Pre-step-9 files (operations-step02/05/06) use the old posts(status:, tag:) list shape.
+
+# ---- 1. The connection shape -------------------------------------------------------
+query FirstPage($first: Int, $after: String) {
+  posts(first: $first, after: $after) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      hasPreviousPage
+      startCursor
+      endCursor
+    }
+    edges {
+      cursor
+      node {
+        id
+        title
+        likeCount
+        createdAt
+      }
+    }
+  }
+}
+# { "first": 3 }
+# then: { "first": 3, "after": "<endCursor from the previous answer>" }
+
+# ---- 2. Filter + sort -------------------------------------------------------------
+query Filtered($filter: PostFilter, $orderBy: PostOrder, $after: String) {
+  posts(first: 5, after: $after, filter: $filter, orderBy: $orderBy) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      node {
+        id
+        title
+        likeCount
+        tags
+      }
+    }
+  }
+}
+# Most liked, published, tagged graphql:
+# { "filter": { "tag": "graphql", "status": "PUBLISHED" }, "orderBy": { "field": "LIKES", "direction": "DESC" } }
+# Full-text search (words of 3+ letters), A–Z:
+# { "filter": { "search": "schema" }, "orderBy": { "field": "TITLE", "direction": "ASC" } }
+# One author:
+# { "filter": { "authorId": "u4" } }
+
+# ---- 3. Limits and bad cursors -------------------------------------------------------
+# first is capped: 500 → at most 50 edges (hasNextPage tells you there's more).
+query TooMany {
+  posts(first: 500) {
+    totalCount
+    edges {
+      cursor
+    }
+  }
+}
+
+# A cursor is user input: junk → BAD_USER_INPUT "Invalid cursor".
+query JunkCursor {
+  posts(after: "not-a-cursor") {
+    totalCount
+  }
+}
+
+# A cursor from one sort used with another → BAD_USER_INPUT naming the sort it belongs
+# to. Copy an endCursor from an orderBy LIKES query into $after and run this:
+query WrongSortCursor($after: String) {
+  posts(first: 3, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
+    totalCount
+  }
+}
+
+# ---- 4. User.posts is a connection too --------------------------------------------
+# Logged in as Rohan, totalCount includes his drafts (11); logged out it's 9.
+query ProfilePosts($after: String) {
+  user(id: "u2") {
+    name
+    posts(first: 5, after: $after) {
+      totalCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      edges {
+        node {
+          id
+          title
+          status
+        }
+      }
+    }
+  }
+}
+
+# Tags for the feed's select (only tags of posts you may see).
+query Tags {
+  tags
+}
+
+# ---- 5. Offset pagination (ADMIN only: log in as asha@inkwell.dev) ------------------
+# Logged out → UNAUTHENTICATED; READER/AUTHOR → FORBIDDEN.
+query AdminUsers($page: Int, $pageSize: Int) {
+  adminUsers(page: $page, pageSize: $pageSize) {
+    total
+    page
+    pageSize
+    items {
+      id
+      name
+      email
+      role
+    }
+  }
+}
+# { "page": 2, "pageSize": 3 }
+
+# ---- 6. likeCount is a column now ---------------------------------------------------
+# Toggle twice (needs a token) and watch posts.like_count in MySQL follow.
+mutation ToggleLike($postId: ID!) {
+  toggleLike(postId: $postId) {
+    id
+    likeCount
+    likedByMe
+  }
+}
+# { "postId": "p7" }

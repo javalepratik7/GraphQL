@@ -203,6 +203,15 @@ try {
     }));
     await tx.insert(likes).values(likeRows);
 
+    // posts.like_count is a denormalized copy of the likes (step 9). The seed inserts
+    // likes directly, not through likeService.toggle, so it recomputes the counts
+    // with the same statement as migration 0003_backfill_like_count.
+    await tx.execute(sql`
+      UPDATE ${posts} AS p
+      JOIN (SELECT ${likes.postId}, COUNT(*) AS n FROM ${likes} GROUP BY ${likes.postId}) AS l
+        ON l.post_id = p.id
+      SET p.like_count = l.n`);
+
     return {
       users: userIds.length,
       posts: postIds.length,

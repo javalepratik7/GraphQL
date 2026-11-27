@@ -1,6 +1,6 @@
 // models/posts.js
 import {
-  mysqlTable, mysqlEnum, varchar, mediumtext, index, primaryKey,
+  mysqlTable, mysqlEnum, varchar, mediumtext, int, index, primaryKey,
 } from 'drizzle-orm/mysql-core';
 import { id, fkInt, timestamps } from './columns.js';
 import { users } from './users.js';
@@ -16,6 +16,13 @@ export const posts = mysqlTable(
     title: varchar({ length: 120 }).notNull(),
     body: mediumtext().notNull(), // up to 16 MB; TEXT (64 KB) is tight for long posts
     status: mysqlEnum(['DRAFT', 'PUBLISHED']).notNull().default('DRAFT'),
+    // DENORMALIZED copy of COUNT(*) FROM likes WHERE post_id = id (step 9).
+    // Sorting the feed by "most liked" needs a column the database can index and
+    // seek on. Sorting by a computed count would mean GROUP BY + COUNT over the
+    // likes of EVERY matching post on EVERY page request, then a filesort.
+    // Kept in sync by likeService.toggle in the same transaction as the like row
+    // (like_count = like_count ± 1, atomic in SQL); backfilled by migration 0003.
+    likeCount: int({ unsigned: true }).notNull().default(0),
     ...timestamps(),
   },
   (t) => [
@@ -25,6 +32,14 @@ export const posts = mysqlTable(
     // MySQL can read this index backwards and stop after N rows, with no sort step.
     // `id` breaks ties between equal timestamps, which cursor pagination will need.
     index('posts_status_created_at_id_idx').on(t.status, t.createdAt, t.id),
+    // One index PER SORT the feed offers (step 9), same shape: (filter, sort column, id).
+    //   WHERE status = ? AND (like_count < ? OR (like_count = ? AND id < ?))
+    //   ORDER BY like_count DESC, id DESC LIMIT 11
+    // status = ? fixes the first column; the rest of the index is already in
+    // (like_count, id) order, so MySQL seeks to the cursor and reads 11 entries.
+    // No filesort, no matter how deep you scroll. (EXPLAIN in notes/step09.md.)
+    index('posts_status_like_count_id_idx').on(t.status, t.likeCount, t.id),
+    index('posts_status_title_id_idx').on(t.status, t.title, t.id),
     // FULLTEXT(title, body) for search lives in a custom migration: drizzle-orm 0.45's
     // MySQL schema builder can't declare FULLTEXT indexes (drizzle/0001_posts_fulltext.sql).
   ]

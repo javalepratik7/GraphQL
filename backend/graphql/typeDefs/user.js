@@ -22,8 +22,11 @@ export const userTypeDefs = `#graphql
     "URL of the profile picture. Null means: show a default avatar."
     avatarUrl: String
 
-    "Every post this user wrote that you may see (drafts only for the author and admins), newest first."
-    posts: [Post!]!
+    """
+    This user's posts that you may see (drafts only for the author and admins), newest
+    first, one page at a time. Same rules as Query.posts (max 50 per page).
+    """
+    posts(first: Int = 10, after: String): PostConnection!
 
     createdAt: DateTime!
 
@@ -31,9 +34,26 @@ export const userTypeDefs = `#graphql
     username: String @deprecated(reason: "Use name")
   }
 
+  "One numbered page of users (OFFSET pagination, for comparison with PostConnection)."
+  type UserPage {
+    items: [User!]!
+    "Number of users in total, across all pages."
+    total: Int!
+    "The page returned (1-based)."
+    page: Int!
+    pageSize: Int!
+  }
+
   extend type Query {
     "All users."
     users: [User!]!
+
+    """
+    ADMIN only. Users sorted by id, one numbered page at a time (LIMIT/OFFSET):
+    "jump to page 7" works, but rows shift if users are added while you browse.
+    pageSize is 1–100.
+    """
+    adminUsers(page: Int = 1, pageSize: Int = 20): UserPage! @auth(requires: ADMIN)
 
     "One user by id, or null if there is no such user."
     user(id: ID!): User

@@ -38,19 +38,79 @@ export const postTypeDefs = `#graphql
     updatedAt: DateTime!
   }
 
+  # ---- Pagination, filtering, sorting (step 9, GraphQL.md §12) ---------------------
+
+  "Where a page sits in the whole list (Relay Connections spec)."
+  type PageInfo {
+    "False on the last page: stop asking."
+    hasNextPage: Boolean!
+    "True when this page was requested with a cursor (forward-only pagination)."
+    hasPreviousPage: Boolean!
+    "Cursor of the first edge on this page; null when the page is empty."
+    startCursor: String
+    "Cursor of the last edge: pass it as after: to get the next page."
+    endCursor: String
+  }
+
+  "One post in a connection, with its own bookmark."
+  type PostEdge {
+    node: Post!
+    "Opaque bookmark AFTER this post. Never build or parse it; just send it back as after:."
+    cursor: String!
+  }
+
+  "One page of posts, cursor-paginated."
+  type PostConnection {
+    edges: [PostEdge!]!
+    pageInfo: PageInfo!
+    "How many posts match the filter in total (all pages). Costs one COUNT query, only when selected."
+    totalCount: Int!
+  }
+
+  "Every field is optional; the ones given are combined with AND."
+  input PostFilter {
+    "Full-text search on title and body (words of 3+ letters, prefix match)."
+    search: String
+    "Only posts with this tag (case-insensitive)."
+    tag: String
+    "Only posts by this user."
+    authorId: ID
+    "Only posts with this status. Drafts still appear only for their author and admins."
+    status: PostStatus
+  }
+
+  "Columns the feed can be sorted by. An enum, so ORDER BY can only ever use these."
+  enum PostOrderField {
+    CREATED_AT
+    LIKES
+    TITLE
+  }
+
+  enum SortOrder {
+    ASC
+    DESC
+  }
+
+  input PostOrder {
+    field: PostOrderField! = CREATED_AT
+    direction: SortOrder! = DESC
+  }
+
   extend type Query {
     """
-    Posts, newest first. Every argument is an optional filter; pass none to get all posts.
+    Posts, one page at a time (Relay cursor pagination). Newest first by default.
+    first: page size, 10 by default, at most 50 (larger values are clamped).
+    after: the endCursor of the previous page. A cursor only works with the same orderBy.
     Drafts are included only for their author (and for admins).
+
+    BREAKING CHANGE in step 9: this field used to return [Post!]! with
+    status/tag/createdAfter arguments. A public API would add a new field
+    (postsConnection) next to it and @deprecate the old one; see notes/step09.md.
     """
-    posts(
-      "Only posts with this status."
-      status: PostStatus
-      "Only posts that have this tag."
-      tag: String
-      "Only posts created strictly after this moment."
-      createdAfter: DateTime
-    ): [Post!]!
+    posts(first: Int = 10, after: String, filter: PostFilter, orderBy: PostOrder): PostConnection!
+
+    "Every tag used on a post you may see, A–Z."
+    tags: [String!]!
 
     "One post by id, or null if there is no such post OR it is a draft you may not see."
     post(id: ID!): Post
