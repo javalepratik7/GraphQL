@@ -12,17 +12,17 @@
 # DRAFT, p6 = Kavya's post, p16 = Asha's DRAFT.
 # The full expected-result matrix is in docs/auth-tests.md.
 
-mutation Login($email: String!, $password: String!) {
-  login(email: $email, password: $password) {
-    token
-    user {
-      id
-      name
-      email
-      role
+  mutation Login($email: String!, $password: String!) {
+    login(email: $email, password: $password) {
+      token
+      user {
+        id
+        name
+        email
+        role
+      }
     }
   }
-}
 
 # null without a token. NOT an error: "nobody is logged in" is a valid answer.
 query Me {
